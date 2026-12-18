@@ -7,3 +7,10 @@ dist/
 coverage/
 *.tsbuildinfo
 .tmp-studios-*
+
+.env.local
+!.env.local.example
+apps/web/next-env.d.ts
+apps/web/AGENTS.md
+test-results/
+playwright-report/
