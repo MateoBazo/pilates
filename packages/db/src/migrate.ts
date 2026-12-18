@@ -3,13 +3,15 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Sql } from './index'
 
-const migrationsDir = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'migrations')
+// Se calcula al migrar, no al importar: la web importa este paquete y no debe evaluar rutas del disco al cargarlo.
+const migrationsDirectory = () => join(fileURLToPath(new URL('.', import.meta.url)), '..', 'migrations')
 
 /**
  * Aplica las migraciones SQL pendientes, en orden y cada una en su transacción.
  * Un lock consultivo evita que dos procesos migren a la vez. Devuelve los nombres aplicados.
  */
 export async function migrate(sql: Sql): Promise<string[]> {
+  const migrationsDir = migrationsDirectory()
   const files = readdirSync(migrationsDir)
     .filter((f) => /^\d{4}_.+\.sql$/.test(f))
     .sort()

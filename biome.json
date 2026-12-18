@@ -8,7 +8,10 @@
       "!**/coverage",
       "!**/.next",
       "!pnpm-lock.yaml",
-      "!**/*.md"
+      "!**/*.md",
+      "!**/next-env.d.ts",
+      "!**/test-results",
+      "!**/playwright-report"
     ]
   },
   "formatter": {
@@ -45,5 +48,10 @@
         }
       }
     }
-  ]
+  ],
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  }
 }

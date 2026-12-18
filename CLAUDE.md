@@ -26,3 +26,9 @@ Registro: la cuenta nace SOLO al verificar el código del correo (registro pendi
 Seguridad: toda operación recibe un `actor` y verifica permisos (`requireAccess`/`requirePermission`) ANTES de tocar datos. Auth: ADR-0003. Los tests se tipan también (`tsc -p tsconfig.tests.json`).
 
 Regla de locks: **cliente → reserva** (ADR-0002). Migraciones: SQL a mano en `packages/db/migrations`.
+
+## Web y entorno local
+- `apps/web` (Next.js, App Router): una instalación = un estudio; su marca, textos y configuración entran en build por el alias `@studio` (→ `studios/<STUDIO_SLUG>`). Las páginas son dinámicas: el build no necesita base de datos.
+- Entorno local: `pnpm local:up`, `pnpm local:seed`, `pnpm dev` (guía: `docs/probar-en-local.md`). `.env.local` nunca se commitea.
+- Cookie de sesión HttpOnly + SameSite=Lax (`__Host-` y Secure en producción). Los errores se muestran por CÓDIGO de dominio traducido (`apps/web/src/lib/messages.ts`); un error que no sea de dominio nunca muestra su texto.
+- E2E (`pnpm test:e2e`): cada test crea sus propios usuarios y clases (`e2e/db.ts`); no comparten estado ni chocan con los límites de intentos.

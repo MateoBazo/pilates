@@ -1,0 +1,29 @@
+# Entorno LOCAL de desarrollo y pruebas (no es el de producción).
+#   pnpm local:up      levanta Postgres y un buzón de correo falso
+#   pnpm local:seed    migra, crea camillas, owner de prueba, horarios, clases y un cliente con créditos
+#   pnpm local:down    apaga todo (los datos se conservan; `pnpm local:reset` los borra)
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: pilates
+      POSTGRES_PASSWORD: pilates
+      POSTGRES_DB: pilates
+    ports:
+      - "54329:5432" # puerto poco común para no chocar con otro Postgres local
+    volumes:
+      - pilates-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pilates"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  mail:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025" # SMTP: aquí "envía" la app
+      - "8025:8025" # buzón web: aquí lees los códigos → http://localhost:8025
+
+volumes:
+  pilates-db:
