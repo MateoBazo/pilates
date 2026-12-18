@@ -12,14 +12,21 @@
     "test:unit": "vitest run --project unit --coverage",
     "test:integration": "vitest run --project integration",
     "test:concurrency": "vitest run --project concurrency",
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "studio:new": "tsx scripts/studio.ts new",
+    "studio:check": "tsx scripts/studio.ts check",
+    "studio:setup": "tsx scripts/studio.ts setup",
+    "test:studios": "vitest run --project studios"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@pilates/studio": "workspace:*",
+    "@pilates/db": "workspace:*"
   },
   "packageManager": "pnpm@12.30.1"
 }

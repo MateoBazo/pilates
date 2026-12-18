@@ -1,0 +1,11 @@
+{
+  "hero": { "title": "PilatesBO", "subtitle": "Pilates reformer en camillas" },
+  "about": "Contenido de ejemplo: se reemplaza con los textos reales del estudio.",
+  "contact": {
+    "address": "Por definir",
+    "phone": "70000000",
+    "whatsapp": "+59170000000",
+    "schedule": "Por definir"
+  },
+  "social": {}
+}

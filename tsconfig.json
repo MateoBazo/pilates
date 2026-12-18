@@ -9,6 +9,12 @@
     },
     {
       "path": "packages/api"
+    },
+    {
+      "path": "packages/studio"
+    },
+    {
+      "path": "studios"
     }
   ]
 }
