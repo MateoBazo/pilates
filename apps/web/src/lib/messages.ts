@@ -29,6 +29,7 @@ const messages: Record<DomainErrorCode, string> = {
   AUTH_WEAK_PASSWORD:
     'Esa contraseña no es segura: usa al menos 10 caracteres y evita contraseñas comunes o tu correo.',
   AUTH_INVALID_INPUT: 'Revisa los datos ingresados.',
+  ATTENDANCE_TOO_EARLY: 'La clase todavía no empezó: la asistencia se marca desde la hora de inicio.',
   FORBIDDEN: 'No tienes permiso para hacer esto.',
   USER_NOT_FOUND: 'No encontramos ese usuario.',
 }

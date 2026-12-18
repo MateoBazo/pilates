@@ -23,6 +23,7 @@ export type DomainErrorCode =
   | 'AUTH_LOGIN_LOCKED'
   | 'AUTH_WEAK_PASSWORD'
   | 'AUTH_INVALID_INPUT'
+  | 'ATTENDANCE_TOO_EARLY'
   | 'FORBIDDEN'
   | 'USER_NOT_FOUND'
 

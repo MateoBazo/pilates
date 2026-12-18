@@ -27,7 +27,8 @@ El buzón donde "llegan" los códigos: **http://localhost:8025**
 4. **Reservar**: entra como cliente, abre una clase, elige una camilla. Los créditos bajan en 1. Prueba reservar la misma camilla desde otra ventana.
 5. **Cancelar**: desde "Mis reservas". Con más de 6 horas de anticipación el crédito vuelve; con menos, no.
 6. **Panel**: entra como owner → clase → ves quién asiste. "Cancelar esta clase" devuelve los créditos a todos.
-7. Sin sesión, `/mis-reservas` y `/admin` te mandan a ingresar. Un cliente no puede abrir `/admin`.
+7. **Asistencia**: entra a una clase que ya empezó (en el panel) y marca «Asistió» / «No vino» en cada persona; prueba corregir una marca. Antes de la hora de inicio los botones no aparecen. «No vino» no devuelve el crédito.
+8. Sin sesión, `/mis-reservas` y `/admin` te mandan a ingresar. Un cliente no puede abrir `/admin`.
 
 ## Comandos útiles
 | Comando | Qué hace |

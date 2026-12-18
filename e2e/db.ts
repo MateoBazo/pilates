@@ -78,3 +78,25 @@ export async function createClass(): Promise<string> {
   }
   return id
 }
+
+/** Clase que ya empezó, con una reserva confirmada del cliente indicado (para probar la asistencia). */
+export async function createStartedClassWithBooking(customerEmail: string): Promise<string> {
+  const url = process.env.DATABASE_URL
+  if (!url?.includes('localhost'))
+    throw new Error('Los E2E solo corren contra la base local (DATABASE_URL con localhost)')
+  const sql = connect(url, 1)
+  const id = crypto.randomUUID()
+  const start = new Date(Date.now() - 10 * 60_000)
+  try {
+    await sql.begin(async (tx) => {
+      await tx`insert into class_session (id, title, class_type_id, starts_at, ends_at)
+               values (${id}, 'Reformer E2E', 'reformer', ${start}, ${new Date(start.getTime() + 50 * 60_000)})`
+      await tx`insert into booking (id, session_id, resource_id, customer_id, status)
+               select ${crypto.randomUUID()}, ${id}, (select id from resource order by position limit 1), customer.id, 'confirmed'
+               from customer where email = ${customerEmail}`
+    })
+  } finally {
+    await sql.end()
+  }
+  return id
+}

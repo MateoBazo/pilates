@@ -7,6 +7,7 @@ import {
   type LoginResult,
   login,
   logout,
+  markAttendance,
   registerCustomer,
   requestPasswordReset,
   requireActor,
@@ -204,6 +205,24 @@ export async function cancelSessionAction(form: FormData): Promise<void> {
     if (!actor) throw new DomainError('AUTH_UNAUTHENTICATED', 'Ingresa')
     await cancelSession({ sql: c.sql, clock: c.clock }, actor, { sessionId, reason: text(form, 'reason') })
     target = `/admin${q({ ok: 'session-cancelled' })}`
+  } catch (e) {
+    target = `/admin/clases/${encodeURIComponent(sessionId)}${q({ e: codeOf(e) })}`
+  }
+  redirect(target)
+}
+
+export async function markAttendanceAction(form: FormData): Promise<void> {
+  const c = await container()
+  const sessionId = text(form, 'sessionId')
+  let target: string
+  try {
+    const actor = await currentActor()
+    if (!actor) throw new DomainError('AUTH_UNAUTHENTICATED', 'Ingresa')
+    await markAttendance(
+      { sql: c.sql, clock: c.clock },
+      { actor, bookingId: text(form, 'bookingId'), attended: text(form, 'attended') === 'yes' },
+    )
+    target = `/admin/clases/${encodeURIComponent(sessionId)}${q({ ok: 'attendance' })}`
   } catch (e) {
     target = `/admin/clases/${encodeURIComponent(sessionId)}${q({ e: codeOf(e) })}`
   }
