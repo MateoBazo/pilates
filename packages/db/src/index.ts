@@ -7,5 +7,6 @@ export function connect(url: string, max = 20): Sql {
   return postgres(url, { max, onnotice: () => {} })
 }
 
+export * from './install'
 export * from './migrate'
 export * from './repo'

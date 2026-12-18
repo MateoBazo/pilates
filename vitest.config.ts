@@ -7,7 +7,12 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: ['packages/*/src/**/*.test.ts'],
-          exclude: ['**/*.integration.test.ts', '**/node_modules/**'],
+          exclude: [
+            '**/*.integration.test.ts',
+            '**/*.concurrency.test.ts',
+            '**/*.studios.test.ts',
+            '**/node_modules/**',
+          ],
         },
       },
       {
@@ -16,6 +21,12 @@ export default defineConfig({
           include: ['packages/*/src/**/*.integration.test.ts'],
           testTimeout: 60_000,
           hookTimeout: 120_000,
+        },
+      },
+      {
+        test: {
+          name: 'studios',
+          include: ['packages/*/src/**/*.studios.test.ts'],
         },
       },
       {

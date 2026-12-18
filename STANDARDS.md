@@ -156,6 +156,12 @@ Es el riesgo central de un producto "a medida": **terminar con N forks imposible
    (c) se registra en un ADR con costo de mantenimiento y se **cobra aparte**.
 4. **Todas las instalaciones salen del mismo código base.** Con pago único, un estudio puede quedarse en una versión vieja (no contrató mantenimiento): por eso las migraciones y la configuración son **compatibles hacia atrás entre versiones** y cada instalación registra su versión (§4.7).
 5. Un test de CI carga **cada** `studios/*/studio.config.ts` y valida su esquema; y corre un smoke E2E contra el estudio de ejemplo.
+6. **Herramientas** (`packages/studio` + `scripts/studio.ts`):
+   - `pnpm studio:new <slug> "<Nombre>"` copia `studios/_template` (los reemplazos `__SLUG__`/`__NAME__`).
+   - `pnpm studio:check [slug]` valida config (Zod), `content.es.json`, variables de `theme.css` y `assets/`.
+   - `pnpm studio:setup <slug> [--production]` migra la base (`DATABASE_URL`) y siembra las camillas; es idempotente.
+7. **`dataStatus`**: `example` (relleno) o `confirmed` (validado con el estudio). `studio:setup --production` **se niega** a instalar un estudio `example`.
+8. La marca vive **solo** en `theme.css` (variables `--brand-*`); no se duplica en la configuración.
 
 ### 4.5 Una instalación por estudio
 

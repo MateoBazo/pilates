@@ -1,0 +1,7 @@
+/* Identidad visual del estudio. La interfaz solo usa estas variables, nunca colores sueltos. */
+:root {
+  --brand-primary: #1f3a34;
+  --brand-secondary: #c9a227;
+  --brand-bg: #faf8f4;
+  --brand-text: #1a1a1a;
+}

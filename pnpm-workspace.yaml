@@ -3,8 +3,9 @@ packages:
   - "packages/*"
 
 # Scripts de build de dependencias: se rechazan explícitamente (son módulos nativos opcionales
-# de ssh2/protobufjs que usa testcontainers; no los necesitamos).
+# de testcontainers (ssh2, protobufjs) y el postinstall de esbuild (tsx); no los necesitamos).
 allowBuilds:
   cpu-features: false
   protobufjs: false
   ssh2: false
+  esbuild: false

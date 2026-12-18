@@ -1,0 +1,11 @@
+{
+  "hero": { "title": "__NAME__", "subtitle": "Pilates reformer" },
+  "about": "",
+  "contact": {
+    "address": "Por definir",
+    "phone": "70000000",
+    "whatsapp": "+59170000000",
+    "schedule": "Lunes a viernes, 7:00 a 20:00"
+  },
+  "social": {}
+}
