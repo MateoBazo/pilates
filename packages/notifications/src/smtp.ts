@@ -99,5 +99,16 @@ export function smtpNotifier(config: SmtpConfig, branding: SmtpBranding, transpo
       })
       await transporter.sendMail({ from: config.from, to, subject, text, html })
     },
+    async sendEmail(to, email) {
+      if (!simpleEmail.test(to)) throw new Error('Destinatario inválido')
+      if (/[\r\n]/.test(email.subject)) throw new Error('Asunto inválido')
+      await transporter.sendMail({
+        from: config.from,
+        to,
+        subject: email.subject,
+        text: email.text,
+        html: email.html,
+      })
+    },
   }
 }

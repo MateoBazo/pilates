@@ -51,3 +51,36 @@ export async function fillRegistration(
 
 export const uniqueEmail = (tag: string) =>
   `${tag}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@e2e.local`
+
+export interface MailpitMessage {
+  Subject: string
+  Created: string
+  ID: string
+}
+
+/** Espera (hasta `timeoutMs`) un correo para `email` cuyo asunto cumpla `subject`; devuelve el cuerpo en texto. */
+export async function waitForEmail(
+  email: string,
+  subject: RegExp,
+  timeoutMs = 45_000,
+): Promise<{ subject: string; text: string }> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`)
+    const body = (await res.json()) as { messages: MailpitMessage[] }
+    const found = body.messages.find((m) => subject.test(m.Subject))
+    if (found) {
+      const msg = (await (await fetch(`${MAILPIT}/api/v1/message/${found.ID}`)).json()) as { Text: string }
+      return { subject: found.Subject, text: msg.Text }
+    }
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+  throw new Error(`No llegó un correo «${subject}» para ${email}`)
+}
+
+/** Cuántos correos con ese asunto hay para `email` (para comprobar que NO se duplicó). */
+export async function countEmails(email: string, subject: RegExp): Promise<number> {
+  const res = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`)
+  const body = (await res.json()) as { messages: MailpitMessage[] }
+  return body.messages.filter((m) => subject.test(m.Subject)).length
+}

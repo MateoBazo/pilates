@@ -1,4 +1,4 @@
-import { getSchedule } from '@pilates/api'
+import { getOutboxHealth, getSchedule } from '@pilates/api'
 import { can } from '@pilates/domain'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
@@ -22,6 +22,7 @@ export default async function Admin({
   const { timezone } = c.studio.config
   const from = new Date(c.clock.now().getTime() - 6 * 3_600_000)
   const sessions = await getSchedule(c, { from, to: new Date(from.getTime() + 8 * 86_400_000) })
+  const health = can(actor.role, 'studio:settings') ? await getOutboxHealth(c, actor) : null
   const byDay = new Map<string, typeof sessions>()
   for (const s of sessions)
     byDay.set(dayKey(s.startsAt, timezone), [...(byDay.get(dayKey(s.startsAt, timezone)) ?? []), s])
@@ -32,6 +33,18 @@ export default async function Admin({
       <p className="mt-2 text-ink/70">Sesión: {actor.role}. Clases de los próximos 7 días.</p>
       <div className="mt-6">
         <Notice error={e} ok={ok} />
+        {health && health.failed > 0 && (
+          <p
+            role="alert"
+            className="mb-6 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            {health.failed}{' '}
+            {health.failed === 1
+              ? 'aviso por correo no se pudo enviar'
+              : 'avisos por correo no se pudieron enviar'}
+            . Revisa la configuración del correo (SMTP) del estudio.
+          </p>
+        )}
       </div>
       <div className="space-y-8">
         {[...byDay.entries()].map(([key, list]) => (

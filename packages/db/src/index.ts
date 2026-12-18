@@ -10,5 +10,6 @@ export function connect(url: string, max = 20): Sql {
 export * from './auth-repo'
 export * from './install'
 export * from './migrate'
+export * from './outbox-repo'
 export * from './repo'
 export * from './schedule-repo'

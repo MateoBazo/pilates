@@ -1,7 +1,7 @@
 import { type AuthDeps, authenticate } from '@pilates/api'
 import { connect, type Sql } from '@pilates/db'
 import { type Actor, type Clock, systemClock } from '@pilates/domain'
-import { createNotifier } from '@pilates/notifications'
+import { createNotifier, type Notifier } from '@pilates/notifications'
 import content from '@studio/content.es.json'
 import config from '@studio/studio.config'
 import { cookies, headers } from 'next/headers'
@@ -20,6 +20,7 @@ export interface Container {
   /** Configuración y textos del estudio de ESTA instalación (importados en build con el alias @studio). */
   studio: { config: typeof config; content: typeof content }
   auth: AuthDeps
+  notifier: Notifier
   production: boolean
   trustProxy: boolean
 }
@@ -48,7 +49,15 @@ async function build(): Promise<Container> {
     // El usuario no ve el fallo de envío (no revela qué correos existen); el operador sí, en el log.
     onNotifyError: (e) => logError('correo: no se pudo enviar el código', e),
   }
-  return { sql, clock: systemClock, studio, auth, production, trustProxy: process.env.TRUST_PROXY === 'true' }
+  return {
+    sql,
+    clock: systemClock,
+    studio,
+    auth,
+    notifier,
+    production,
+    trustProxy: process.env.TRUST_PROXY === 'true',
+  }
 }
 
 export function container(): Promise<Container> {

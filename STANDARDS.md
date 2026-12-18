@@ -524,7 +524,7 @@ Reglas del loop:
 | **4 — Reservar** | Horarios, plano de camillas, holds, reserva con crédito, cancelación | E2E #2, #3, #4 |
 | **5 — Pagos y paquetes** | `PaymentProvider` + `ManualProvider`, compra de paquetes, conciliación | E2E #5 |
 | **6 — Panel del estudio** | Clases recurrentes, asistentes, asistencia, clientes, reportes | E2E #7 |
-| **7 — Notificaciones por email** | Avisos de reserva/cancelación/pago vía outbox | Tests de outbox |
+| **7 — Notificaciones por email** | Avisos de reserva/cancelación/clase cancelada/pago vía outbox (solo al cliente) — ADR-0005 | Tests de outbox |
 | **8 — Web pública por estudio** | Landing con marca y contenido por estudio, SEO | Lighthouse/axe en verde |
 | **9 — Piloto** | Despliegue del primer estudio real, monitoreo, runbooks, backups probados | Checklist de lanzamiento |
 | **10 — Post-MVP** | WhatsApp automático → lista de espera (E2E #6) → pasarela QR → SIAT | Contract tests con el proveedor |

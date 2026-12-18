@@ -32,7 +32,8 @@ El buzón donde "llegan" los códigos: **http://localhost:8025**
 9. **Horarios** (owner → «Horarios»): crea un horario semanal, toca «Generar clases» y mira que aparezcan en `/clases`; reserva una con un cliente y luego retira el horario: las clases sin reservas se cancelan y la que tiene tu reserva sigue en pie (te avisa cuántas). Prueba también una clase suelta.
 10. **Clientes** («Clientes»): busca a `cliente@pilatesbo.local` por nombre o correo y abre su ficha: créditos, lotes con vencimiento, reservas, pagos y movimientos. Como owner, usa «Ajustar créditos a mano»: da 2 con un motivo y quita 1; prueba quitar más de los que hay. Recepción ve la ficha pero no el ajuste.
 11. **Reportes** (owner → «Reportes»): mira ingresos por método, créditos vendidos, ocupación y asistencia del mes; cambia el rango o usa «Últimos 7 días». Cobra un paquete y anula otro: el anulado no suma a los ingresos y aparece como «pagos anulados». Recepción y coach no ven esta pantalla.
-12. Sin sesión, `/mis-reservas` y `/admin` te mandan a ingresar. Un cliente no puede abrir `/admin`.
+12. **Correos**: reserva una clase y mira el buzón (http://localhost:8025): en menos de 15 segundos llega «Reserva confirmada»; cancela y llega «Reserva cancelada» (con o sin devolución del crédito). Cobra un paquete y llega el comprobante. Si apagas el buzón (`docker compose stop mail`) la reserva sigue funcionando y los avisos se reintentan solos al volver.
+13. Sin sesión, `/mis-reservas` y `/admin` te mandan a ingresar. Un cliente no puede abrir `/admin`.
 
 ## Comandos útiles
 | Comando | Qué hace |
@@ -40,7 +41,7 @@ El buzón donde "llegan" los códigos: **http://localhost:8025**
 | `pnpm local:seed` | repetible: no duplica nada; agrega las clases nuevas del calendario |
 | `pnpm local:down` / `pnpm local:up` | apaga / enciende (los datos se conservan) |
 | `pnpm local:reset` | apaga y **borra** todos los datos locales |
-| `pnpm test:e2e` | las pruebas de navegador (36 casos) contra tu entorno local |
+| `pnpm test:e2e` | las pruebas de navegador (38 casos) contra tu entorno local |
 | `pnpm verify` | todo el control de calidad (necesita Docker abierto) |
 
 ## Lo que todavía NO existe

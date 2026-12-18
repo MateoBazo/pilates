@@ -1117,6 +1117,9 @@ describe('envío real del código por SMTP (E2E #1 con correo de verdad)', () =>
       async sendOtp() {
         throw new Error('SMTP caído')
       },
+      async sendEmail() {
+        throw new Error('SMTP caído')
+      },
     }
     const deps: AuthDeps = {
       sql: db.sql,

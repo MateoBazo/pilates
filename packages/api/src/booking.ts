@@ -1,8 +1,10 @@
 import {
+  enqueueOutbox,
   findBooking,
   findSession,
   insertBooking,
   insertLedgerEntry,
+  loadBookingFacts,
   loadLedger,
   lockCustomer,
   lockSession,
@@ -136,6 +138,24 @@ export async function reserveSeat(deps: Deps, input: ReserveSeatInput): Promise<
       })
     }
 
+    // Aviso al cliente: se guarda en esta MISMA transacción (si algo falla arriba, no hay aviso; si el correo falla
+    // después, la reserva sigue en pie y el aviso se reintenta).
+    const facts = await loadBookingFacts(tx, bookingId)
+    if (facts) {
+      await enqueueOutbox(tx, {
+        id: newId(),
+        kind: 'booking_confirmed',
+        customerId: input.customerId,
+        payload: {
+          title: facts.title,
+          startsAt: facts.startsAt.toISOString(),
+          resourceLabel: facts.resourceLabel,
+        },
+        dedupeKey: `booking_confirmed:${bookingId}`,
+        now,
+      })
+    }
+
     await tx`update idempotency_key set result = ${tx.json({ bookingId })} where key = ${input.idempotencyKey}`
     return { bookingId, replayed: false }
   })
@@ -177,6 +197,22 @@ export async function cancelBooking(deps: Deps, input: CancelBookingInput): Prom
       }
     }
     await setBookingStatus(tx, booking.id, next)
+    const facts = await loadBookingFacts(tx, booking.id)
+    if (facts) {
+      await enqueueOutbox(tx, {
+        id: newId(),
+        kind: 'booking_cancelled',
+        customerId: booking.customerId,
+        payload: {
+          title: facts.title,
+          startsAt: facts.startsAt.toISOString(),
+          resourceLabel: facts.resourceLabel,
+          outcome,
+        },
+        dedupeKey: `booking_cancelled:${booking.id}`,
+        now,
+      })
+    }
     return { outcome }
   })
 }

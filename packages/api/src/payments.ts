@@ -1,4 +1,12 @@
-import { type Db, insertLedgerEntry, loadLedger, lockCustomer, pgError, type Sql } from '@pilates/db'
+import {
+  type Db,
+  enqueueOutbox,
+  insertLedgerEntry,
+  loadLedger,
+  lockCustomer,
+  pgError,
+  type Sql,
+} from '@pilates/db'
 import {
   type Actor,
   balance,
@@ -115,6 +123,20 @@ export async function recordManualPayment(
       },
       input.actor.userId,
     )
+    await enqueueOutbox(tx, {
+      id: newId(),
+      kind: 'payment_recorded',
+      customerId: input.customerId,
+      payload: {
+        packageName: input.package.name,
+        credits: input.package.credits,
+        amountCents: input.package.priceCents,
+        method: input.method,
+        expiresAt: new Date(now.getTime() + input.package.validityDays * 86_400_000).toISOString(),
+      },
+      dedupeKey: `payment_recorded:${paymentId}`,
+      now,
+    })
     return { paymentId, replayed: false }
   })
 }

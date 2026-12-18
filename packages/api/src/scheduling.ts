@@ -1,6 +1,7 @@
 import {
   type AttendeeRow,
   customersWithActiveBookings,
+  enqueueOutbox,
   findScheduleItem,
   insertLedgerEntry,
   insertSessionIfAbsent,
@@ -273,23 +274,39 @@ export async function cancelSession(
 
     let cancelledBookings = 0
     let refundedCredits = 0
+    const [info] = await tx<{ title: string }[]>`select title from class_session where id = ${session.id}`
     // Clientes en orden de id: dos cancelaciones nunca se esperan en círculo.
     for (const customerId of await customersWithActiveBookings(tx, session.id)) {
       await lockCustomer(tx, customerId)
       const bookings = await lockActiveBookingsOf(tx, session.id, customerId) // re-lee ya bloqueado
       if (bookings.length === 0) continue // el cliente canceló justo antes
       let ledger = await loadLedger(tx, customerId)
+      let refundedToCustomer = 0
       for (const b of bookings) {
         const next = transition(b.status as Parameters<typeof transition>[0], 'cancel')
         const refunds = refundEntries(ledger, b.id, now, newId)
         for (const entry of refunds) {
           await insertLedgerEntry(tx, customerId, entry)
           refundedCredits += entry.credits
+          refundedToCustomer += entry.credits
         }
         ledger = [...ledger, ...refunds]
         await setBookingStatus(tx, b.id, next)
         cancelledBookings++
       }
+      await enqueueOutbox(tx, {
+        id: newId(),
+        kind: 'class_cancelled',
+        customerId,
+        payload: {
+          title: info?.title ?? 'Clase',
+          startsAt: session.startsAt.toISOString(),
+          reason,
+          creditsRefunded: refundedToCustomer,
+        },
+        dedupeKey: `class_cancelled:${session.id}:${customerId}`,
+        now,
+      })
     }
     return { cancelledBookings, refundedCredits }
   })
