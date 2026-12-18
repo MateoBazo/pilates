@@ -108,6 +108,60 @@ export const studioConfigSchema = z
 export type StudioConfig = z.infer<typeof studioConfigSchema>
 export type StudioConfigInput = z.input<typeof studioConfigSchema>
 
+/** Fotos que la landing sabe ubicar; cada estudio aporta las que tenga (`studios/<slug>/images.ts`). */
+export const landingImageKeys = ['hero', 'texture', 'flexibility', 'strength', 'endurance', 'moment'] as const
+export type LandingImageKey = (typeof landingImageKeys)[number]
+
+/** Una foto importada (`import x from './assets/x.jpg'`): lo que Next entrega para una imagen estática. */
+export interface StudioImage {
+  src: string
+  width: number
+  height: number
+  blurDataURL?: string
+}
+/** Fotos de un estudio por clave; las que falten se reemplazan por bloques de color. */
+export type StudioImages = Partial<Record<LandingImageKey, StudioImage>>
+
+const text = z.string().trim().min(1).max(600)
+
+/** Secciones informativas de la página principal. Todo es opcional: una sección sin datos no se dibuja. */
+export const landingSchema = z.object({
+  eyebrow: z.string().max(80).optional(),
+  tagline: z.string().max(160).optional(),
+  /** Frase grande a todo ancho. */
+  band: z.string().max(120).optional(),
+  manifesto: z.object({ title: text, paragraphs: z.array(text).min(1).max(4) }).optional(),
+  pillars: z
+    .array(z.object({ title: text, text, image: z.enum(landingImageKeys).optional() }))
+    .max(4)
+    .default([]),
+  classTypes: z
+    .array(
+      z.object({ name: text, level: text, minutes: z.number().int().min(10).max(180), description: text }),
+    )
+    .max(8)
+    .default([]),
+  steps: z
+    .array(z.object({ title: text, text }))
+    .max(6)
+    .default([]),
+  coaches: z
+    .array(z.object({ name: text, specialty: text, since: z.number().int().min(1990).max(2100), bio: text }))
+    .max(12)
+    .default([]),
+  faq: z
+    .array(z.object({ question: text, answer: text }))
+    .max(12)
+    .default([]),
+  /** Enlace a Google Maps u otro mapa (solo https). */
+  mapUrl: z
+    .string()
+    .url()
+    .refine((u) => u.startsWith('https://'), 'el mapa debe ser https')
+    .optional(),
+})
+export type Landing = z.infer<typeof landingSchema>
+
 /** Textos editables de la web pública (content.es.json). */
 export const studioContentSchema = z.object({
   hero: z.object({ title: z.string().min(1), subtitle: z.string().min(1) }),
@@ -120,6 +174,7 @@ export const studioContentSchema = z.object({
     schedule: z.string().min(1),
   }),
   social: z.object({ instagram: z.string().optional(), facebook: z.string().optional() }).default({}),
+  landing: landingSchema.default({ pillars: [], classTypes: [], steps: [], coaches: [], faq: [] }),
 })
 
 export type StudioContent = z.infer<typeof studioContentSchema>

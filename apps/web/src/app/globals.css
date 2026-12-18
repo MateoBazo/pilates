@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@fontsource-variable/archivo";
 
 /* La marca de cada estudio viene de studios/<slug>/theme.css (variables --brand-*). */
 @theme inline {
@@ -7,6 +8,7 @@
   --color-paper: var(--brand-bg);
   --color-ink: var(--brand-text);
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Archivo Variable", "Arial Black", ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
@@ -26,4 +28,28 @@ body {
     /* biome-ignore lint/complexity/noImportantStyles: ídem */
     animation: none !important;
   }
+}
+
+/* Los anclajes (#horarios…) no quedan tapados por el encabezado fijo. */
+html {
+  scroll-padding-top: 4.5rem;
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Sobre fondo oscuro el foco es blanco. */
+.on-dark :focus-visible {
+  outline-color: #fff;
+}
+
+/* El triángulo nativo de <summary> se reemplaza por el + propio. */
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
 }

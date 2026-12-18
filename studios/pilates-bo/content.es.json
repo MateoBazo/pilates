@@ -2,10 +2,130 @@
   "hero": { "title": "PilatesBO", "subtitle": "Pilates reformer en camillas" },
   "about": "Contenido de ejemplo: se reemplaza con los textos reales del estudio.",
   "contact": {
-    "address": "Por definir",
+    "address": "Av. Ejemplo 123, Cochabamba, Bolivia",
     "phone": "70000000",
     "whatsapp": "+59170000000",
-    "schedule": "Por definir"
+    "schedule": "Lun a vie de 7 a 21 h · Sáb de 9 a 13 h"
   },
-  "social": {}
+  "social": { "instagram": "pilatesbo" },
+  "landing": {
+    "eyebrow": "Reformer · Mat · Funcional",
+    "tagline": "Tu dosis diaria de movimiento",
+    "band": "Pilates ahora, café después",
+    "manifesto": {
+      "title": "Más que un estudio de pilates",
+      "paragraphs": [
+        "Un lugar chico, de 10 camillas, donde la profe te conoce y la clase se arma según cómo vienes. Trabajamos el movimiento consciente: fuerza real, movilidad y cabeza tranquila.",
+        "Reservas desde el celular, eliges en qué camilla quieres estar y listo. Sin listas de papel ni quedarte afuera a último momento."
+      ]
+    },
+    "pillars": [
+      {
+        "title": "Flexibilidad",
+        "text": "Movilidad real, ganada de a poco y sin forzar.",
+        "image": "flexibility"
+      },
+      { "title": "Fuerza", "text": "Centro fuerte, piernas y espalda que sostienen.", "image": "strength" },
+      {
+        "title": "Resistencia",
+        "text": "Series que te acompañan durante toda la semana.",
+        "image": "endurance"
+      }
+    ],
+    "classTypes": [
+      {
+        "name": "Reformer",
+        "level": "Todos los niveles",
+        "minutes": 50,
+        "description": "Trabajo completo sobre el reformer: fuerza, control y movilidad."
+      },
+      {
+        "name": "Mat Pilates",
+        "level": "Inicial",
+        "minutes": 45,
+        "description": "Pilates en colchoneta con elementos. Ideal para empezar."
+      },
+      {
+        "name": "Pre/Post parto",
+        "level": "Especial",
+        "minutes": 50,
+        "description": "Adaptada al embarazo y al posparto, con seguimiento cercano."
+      },
+      {
+        "name": "Funcional",
+        "level": "Intermedio",
+        "minutes": 55,
+        "description": "Reformer más peso corporal: más dinámica y de mayor intensidad."
+      },
+      {
+        "name": "Stretching",
+        "level": "Todos los niveles",
+        "minutes": 40,
+        "description": "Elongación profunda y respiración para cerrar el día."
+      }
+    ],
+    "steps": [
+      {
+        "title": "Crea tu cuenta",
+        "text": "Tu correo y una contraseña. Verificas tu correo con un código y listo."
+      },
+      {
+        "title": "Elige día y clase",
+        "text": "Ves la grilla real de la semana: qué clase es y cuántos lugares quedan."
+      },
+      {
+        "title": "Elige tu camilla",
+        "text": "Se abre el plano de la sala y marcas la camilla que quieres. La que eliges es la que te espera."
+      },
+      {
+        "title": "Avisa por WhatsApp",
+        "text": "Con un toque le mandas al estudio tu reserva ya escrita. Puedes cancelar con tiempo y no pierdes la clase."
+      }
+    ],
+    "coaches": [
+      {
+        "name": "Carla Medina",
+        "specialty": "Reformer · Stretching",
+        "since": 2018,
+        "bio": "Profe de educación física, certificada en Reformer. Le gusta corregir de a poco y sin apuro."
+      },
+      {
+        "name": "Luciana Ríos",
+        "specialty": "Pre/Post parto",
+        "since": 2020,
+        "bio": "Kinesióloga especializada en suelo pélvico. Lleva las clases de embarazo y posparto."
+      },
+      {
+        "name": "Sofía Trejo",
+        "specialty": "Mat · Reformer",
+        "since": 2021,
+        "bio": "Viene de la danza contemporánea. Sus clases tienen mucho trabajo de fluidez y control."
+      },
+      {
+        "name": "Martín Duarte",
+        "specialty": "Funcional",
+        "since": 2019,
+        "bio": "Entrenador funcional. Arma las clases más intensas, siempre con progresiones."
+      }
+    ],
+    "faq": [
+      {
+        "question": "¿Necesito experiencia previa?",
+        "answer": "No. Las clases de Mat y Reformer son para todos los niveles y la profe adapta los ejercicios a cómo vienes."
+      },
+      {
+        "question": "¿Qué llevo a la primera clase?",
+        "answer": "Ropa cómoda, medias antideslizantes y una botella de agua. El resto lo pone el estudio."
+      },
+      {
+        "question": "¿Cómo pago?",
+        "answer": "En recepción, en efectivo, por transferencia o con QR. Te cargamos los créditos en el momento."
+      },
+      {
+        "question": "¿Y si no puedo ir?",
+        "answer": "Cancelas desde tu cuenta con al menos 6 horas de anticipación y el crédito vuelve a tu saldo."
+      }
+    ],
+    "mapUrl": "https://maps.google.com/?q=Cochabamba+Bolivia"
+  }
 }
