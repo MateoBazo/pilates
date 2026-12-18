@@ -30,6 +30,11 @@ const messages: Record<DomainErrorCode, string> = {
     'Esa contraseña no es segura: usa al menos 10 caracteres y evita contraseñas comunes o tu correo.',
   AUTH_INVALID_INPUT: 'Revisa los datos ingresados.',
   ATTENDANCE_TOO_EARLY: 'La clase todavía no empezó: la asistencia se marca desde la hora de inicio.',
+  PAYMENT_INVALID: 'Revisa los datos del cobro.',
+  PAYMENT_NOT_FOUND: 'No encontramos ese pago.',
+  PAYMENT_ALREADY_VOIDED: 'Ese pago ya estaba anulado.',
+  PAYMENT_CREDITS_USED:
+    'No se puede anular: el cliente ya usó, canceló o perdió créditos de ese paquete. Ajusta los créditos a mano.',
   FORBIDDEN: 'No tienes permiso para hacer esto.',
   USER_NOT_FOUND: 'No encontramos ese usuario.',
 }
@@ -37,6 +42,7 @@ const messages: Record<DomainErrorCode, string> = {
 /** Errores propios de los formularios (no son errores de dominio). */
 export const FORM_ERRORS = {
   PASSWORD_MISMATCH: 'Las contraseñas no coinciden.',
+  NOT_FOUND_CUSTOMER: 'No hay ningún cliente registrado con ese correo.',
 } as const
 export type FormErrorCode = keyof typeof FORM_ERRORS
 

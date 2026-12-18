@@ -1,5 +1,6 @@
 import '@studio/theme.css'
 import './globals.css'
+import { can } from '@pilates/domain'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
@@ -40,6 +41,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             {isStaff && (
               <Link href="/admin" className={link}>
                 Panel
+              </Link>
+            )}
+            {actor && can(actor.role, 'payment:confirm') && (
+              <Link href="/admin/cobros" className={link}>
+                Cobros
               </Link>
             )}
             {actor ? (

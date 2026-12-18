@@ -18,6 +18,8 @@ export const OK_MESSAGES = {
   'session-cancelled': 'La clase fue cancelada y se devolvieron los créditos.',
   'password-changed': 'Tu contraseña se actualizó.',
   attendance: 'Asistencia guardada.',
+  charged: 'Cobro registrado y créditos acreditados.',
+  voided: 'Pago anulado y créditos retirados.',
 } as const
 export type OkCode = keyof typeof OK_MESSAGES
 
