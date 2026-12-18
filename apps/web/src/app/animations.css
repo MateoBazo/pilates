@@ -1,0 +1,566 @@
+/* =========================================================================
+   Movimiento de la página principal.
+   Un solo momento protagonista (los rayos); el resto confirma un toque o
+   explica de dónde sale algo. El HTML sale completo y visible: solo si el
+   navegador sabe atar animaciones al scroll —o el script de respaldo corre— y
+   el visitante no pidió menos movimiento, las piezas se arman. Solo se anima
+   opacidad y transform (baratas, las lleva el compositor).
+   ========================================================================= */
+
+/* ---- entrada de la portada: una vez, al cargar ---- */
+.hero__fondo {
+  /* margen de sobra arriba y abajo para el paralaje: nunca se ve el borde de la foto */
+  inset: -9% 0;
+  translate: 0 var(--paralaje, 0px);
+  animation: asentar 1.4s var(--ease-out) backwards;
+}
+.hero__contenido > * {
+  animation: entrar 0.6s var(--ease-out) backwards;
+}
+.hero__contenido > :nth-child(2) {
+  animation-delay: 80ms;
+}
+.hero__contenido > :nth-child(3) {
+  animation-delay: 170ms;
+}
+.hero__contenido > :nth-child(4) {
+  animation-delay: 240ms;
+}
+.hero__contenido > :nth-child(5) {
+  animation-delay: 320ms;
+}
+@keyframes asentar {
+  from {
+    transform: scale(1.06);
+  }
+}
+@keyframes entrar {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* ---- la flecha de la portada invita a bajar ---- */
+.hero__scroll span {
+  animation: deslizar 2.3s var(--ease-out) infinite;
+}
+@keyframes deslizar {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  20% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(20px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+}
+
+/* ---- los cuatro rayos se encienden como el neón de la sala ---- */
+.frase__rayos.es-apagado .rayo {
+  opacity: 0.14;
+}
+.frase__rayos.es-encendido .rayo {
+  animation: encender 0.5s linear backwards;
+}
+.frase__rayos .rayo:nth-child(2) {
+  animation-delay: 130ms;
+}
+.frase__rayos .rayo:nth-child(3) {
+  animation-delay: 260ms;
+}
+.frase__rayos .rayo:nth-child(4) {
+  animation-delay: 390ms;
+}
+@keyframes encender {
+  0% {
+    opacity: 0.14;
+  }
+  30% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.35;
+  }
+  70%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* ---- títulos: la regla amarilla que los cierra ---- */
+.seccion__cab::after {
+  content: "";
+  display: block;
+  width: 4.5rem;
+  height: 4px;
+  margin-top: 1.25rem;
+  background: var(--brand-secondary);
+  transform-origin: left;
+}
+
+/* ---- pasos de la reserva: un hilo que encadena los círculos ---- */
+.pasos li {
+  position: relative;
+}
+.pasos li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 1.0625rem;
+  top: 2.5rem;
+  bottom: -1.25rem;
+  width: 2px;
+  background: var(--brand-secondary);
+  transform-origin: top;
+}
+@keyframes estirar-hilo {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* ---- revelado al entrar en pantalla ---------------------------------------
+   Cada bloque con `data-rev` tiene su gesto en `--gesto`: las tarjetas suben y
+   crecen, los títulos suben cortito y las dos mitades de una franja entran una
+   de cada lado. `--i` escalona a los hermanos de una grilla. */
+[data-rev] {
+  --gesto: revelar;
+}
+.seccion__cab[data-rev] {
+  --gesto: revelar-titulo;
+}
+.tarjeta[data-rev] {
+  --gesto: revelar-tarjeta;
+}
+.como__txt[data-rev] {
+  --gesto: revelar-izq;
+}
+.como__plano[data-rev] {
+  --gesto: revelar-der;
+}
+.pilar[data-rev],
+.momento__foto[data-rev] {
+  --gesto: revelar-foto;
+}
+
+@keyframes revelar {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+}
+@keyframes revelar-titulo {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes revelar-tarjeta {
+  from {
+    opacity: 0;
+    transform: translateY(32px) scale(0.97);
+  }
+}
+@keyframes revelar-izq {
+  from {
+    opacity: 0;
+    transform: translateX(-30px);
+  }
+}
+@keyframes revelar-der {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+}
+/* A las fotos no las desplaza el gesto: las dibuja la cortina. */
+@keyframes revelar-foto {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- las fotos se van dibujando ------------------------------------------
+   Sobre cada foto, una cortina del color del fondo que se retrae hacia abajo y
+   una línea amarilla que baja por el filo, como el cabezal que la genera. En
+   reposo la cortina está retraída y la línea apagada: si nada corre, la foto
+   se ve entera. */
+.pilar,
+.momento__foto {
+  position: relative;
+}
+.pilar::before,
+.momento__foto::before,
+.pilar::after,
+.momento__foto::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pilar::before,
+.momento__foto::before {
+  z-index: 2;
+  background: var(--brand-primary);
+  transform-origin: bottom;
+  transform: scaleY(0);
+}
+.pilar::after,
+.momento__foto::after {
+  z-index: 3;
+  margin-top: -2px;
+  opacity: 0;
+  background:
+    linear-gradient(90deg, transparent, var(--brand-secondary), transparent) top / 100% 2px no-repeat;
+}
+@keyframes cortina {
+  from {
+    transform: scaleY(1);
+  }
+  to {
+    transform: scaleY(0);
+  }
+}
+@keyframes escanear {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  12%,
+  88% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+/* La foto se asienta mientras la dibujan. Va en `scale`, no en `transform`, para no pisar el zoom del hover. */
+@keyframes asentar-foto {
+  from {
+    scale: 1.07;
+  }
+  to {
+    scale: 1;
+  }
+}
+
+/* ---- los títulos se escriben y su regla se estira ---- */
+@keyframes escribir {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes estirar {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* ---- el plano de la sala se arma camilla por camilla ---- */
+@keyframes armar-camilla {
+  from {
+    opacity: 0;
+    scale: 0.78;
+  }
+}
+@keyframes elegir-camilla {
+  from {
+    background: rgba(255, 255, 255, 0.05);
+    scale: 0.88;
+  }
+}
+
+/* En una sola columna no hay dos mitades que puedan venir de los costados. */
+@media (max-width: 1023px) {
+  .como__txt[data-rev],
+  .como__plano[data-rev] {
+    --gesto: revelar;
+  }
+}
+
+/* ---- atado al scroll: la página se arma mientras bajas -------------------
+   Cada pieza avanza con la rueda dentro de su propio tramo de entrada: lo que
+   estás mirando se está armando y lo de más abajo todavía no empezó. */
+@supports (animation-timeline: view()) {
+  [data-rev] {
+    animation-timeline: view();
+  }
+
+  /* Las piezas chicas miran la entrada del bloque que arman, no la propia. */
+  .pilar,
+  .momento__foto,
+  .seccion__cab,
+  .pasos,
+  .minisala {
+    view-timeline-name: --pieza;
+  }
+  .seccion__cab h2,
+  .seccion__cab::after,
+  .pilar::before,
+  .pilar::after,
+  .pilar__foto,
+  .momento__foto::before,
+  .momento__foto::after,
+  .momento__img,
+  .pasos li,
+  .pasos li::before,
+  .minisala .minicamilla {
+    animation-timeline: --pieza;
+  }
+
+  [data-rev],
+  .seccion__cab h2,
+  .seccion__cab::after,
+  .pilar::before,
+  .pilar::after,
+  .pilar__foto,
+  .momento__foto::before,
+  .momento__foto::after,
+  .momento__img,
+  .pasos li,
+  .pasos li::before,
+  .minisala .minicamilla {
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+  }
+  [data-rev] {
+    animation-name: var(--gesto);
+    animation-range: entry calc(4% + var(--i, 0) * 7%) entry calc(50% + var(--i, 0) * 7%);
+  }
+
+  .seccion__cab h2 {
+    animation-name: escribir;
+    animation-range: entry 10% entry 62%;
+  }
+  .seccion__cab::after {
+    animation-name: estirar;
+    animation-range: entry 52% entry 78%;
+  }
+
+  .pilar,
+  .momento__foto {
+    animation-range: entry 2% entry 14%;
+  }
+  .pilar::before,
+  .pilar::after,
+  .pilar__foto {
+    animation-range: entry calc(8% + var(--i, 0) * 9%) entry calc(62% + var(--i, 0) * 9%);
+  }
+  .momento__foto::before,
+  .momento__foto::after,
+  .momento__img {
+    animation-range: entry 8% entry 62%;
+  }
+  .pilar::before,
+  .momento__foto::before {
+    animation-name: cortina;
+  }
+  .pilar::after,
+  .momento__foto::after {
+    animation-name: escanear;
+  }
+  .pilar__foto,
+  .momento__img {
+    animation-name: asentar-foto;
+  }
+
+  .pasos li {
+    animation-name: revelar;
+    animation-range: entry calc(10% + var(--i, 0) * 7%) entry calc(62% + var(--i, 0) * 7%);
+  }
+  .pasos li::before {
+    animation-name: estirar-hilo;
+    animation-range: entry calc(30% + var(--i, 0) * 7%) entry calc(78% + var(--i, 0) * 7%);
+  }
+
+  .minisala .minicamilla {
+    animation-name: armar-camilla;
+    animation-range: entry calc(14% + var(--n, 0) * 4%) entry calc(32% + var(--n, 0) * 4%);
+  }
+  .minisala .minicamilla.es-elegida {
+    animation-name: armar-camilla, elegir-camilla;
+    animation-range:
+      entry 28% entry 46%,
+      entry 58% entry 86%;
+  }
+}
+
+/* ---- sin scroll-timeline: lo dispara el script de respaldo, una sola vez ---- */
+[data-rev].es-oculto {
+  opacity: 0;
+}
+[data-rev].es-visible {
+  animation: var(--gesto) 0.55s var(--ease-out) calc(var(--i, 0) * 80ms) backwards;
+}
+.seccion__cab.es-visible h2 {
+  animation: escribir 0.6s var(--ease-out) 0.1s backwards;
+}
+.seccion__cab.es-visible::after {
+  animation: estirar 0.4s var(--ease-out) 0.5s backwards;
+}
+.pilar.es-visible::before,
+.momento__foto.es-visible::before {
+  animation: cortina 0.9s var(--ease-out) backwards;
+}
+.pilar.es-visible::after,
+.momento__foto.es-visible::after {
+  animation: escanear 0.9s linear backwards;
+}
+.pilar.es-visible .pilar__foto,
+.momento__foto.es-visible .momento__img {
+  animation: asentar-foto 0.9s var(--ease-out) backwards;
+}
+.como__txt.es-visible .pasos li {
+  animation: revelar 0.5s var(--ease-out) calc(160ms + var(--i, 0) * 90ms) backwards;
+}
+.como__txt.es-visible .pasos li::before {
+  animation: estirar-hilo 0.45s var(--ease-out) calc(320ms + var(--i, 0) * 90ms) backwards;
+}
+.como__plano.es-visible .minicamilla {
+  animation: armar-camilla 0.35s var(--ease-out) calc(var(--n, 0) * 55ms) backwards;
+}
+.como__plano.es-visible .minicamilla.es-elegida {
+  animation:
+    armar-camilla 0.35s var(--ease-out) 280ms backwards,
+    elegir-camilla 0.45s var(--ease-out) 0.7s backwards;
+}
+
+/* ---- la sección que se está leyendo, subrayada en el menú ---- */
+.on-dark a[data-aca] {
+  color: #fff;
+}
+.on-dark a[data-aca]::after {
+  content: "";
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.25rem;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--brand-secondary);
+  animation: subrayar 0.3s var(--ease-out) backwards;
+}
+@keyframes subrayar {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+/* ---- menú del celular ---- */
+#menu-movil {
+  transform-origin: top right;
+  animation: abrir 0.16s var(--ease-out) backwards;
+}
+@keyframes abrir {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* ---- sólo con mouse: el hover en el celular queda pegado ---- */
+@media (hover: hover) and (pointer: fine) {
+  .pilar__foto {
+    transition: transform 0.6s var(--ease-out);
+  }
+  .pilar:hover .pilar__foto {
+    transform: scale(1.04);
+  }
+  .tarjeta {
+    transition:
+      transform 0.25s var(--ease-out),
+      box-shadow 0.25s var(--ease-out),
+      border-color 0.15s ease;
+  }
+  .tarjeta:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 26px 70px -28px rgba(11, 11, 10, 0.34);
+    border-color: var(--brand-secondary);
+  }
+}
+
+/* ---- menos movimiento: quedan los fundidos, se van los desplazamientos ---- */
+@media (prefers-reduced-motion: reduce) {
+  .hero__fondo {
+    animation: none;
+    translate: none;
+  }
+  .hero__contenido > * {
+    animation-name: aparecer;
+    animation-delay: 0ms;
+  }
+  .frase__rayos.es-encendido .rayo {
+    animation: aparecer 0.3s ease backwards;
+  }
+  #menu-movil {
+    animation-name: aparecer;
+  }
+  [data-rev].es-oculto {
+    opacity: 1;
+  }
+  .seccion__cab h2,
+  .seccion__cab::after,
+  .pasos li::before,
+  .pilar::before,
+  .pilar::after,
+  .pilar__foto,
+  .momento__foto::before,
+  .momento__foto::after,
+  .momento__img,
+  .minisala .minicamilla.es-elegida,
+  .hero__scroll span,
+  a[data-aca]::after,
+  .seccion__cab.es-visible h2,
+  .seccion__cab.es-visible::after,
+  .pilar.es-visible::before,
+  .pilar.es-visible::after,
+  .pilar.es-visible .pilar__foto,
+  .momento__foto.es-visible::before,
+  .momento__foto.es-visible::after,
+  .momento__foto.es-visible .momento__img,
+  .como__txt.es-visible .pasos li::before,
+  .como__plano.es-visible .minicamilla.es-elegida {
+    animation: none;
+  }
+  /* Los bloques siguen avisando que aparecen, solo con opacidad: nada se mueve de lugar. */
+  [data-rev],
+  .pasos li,
+  .minisala .minicamilla {
+    animation-name: aparecer;
+  }
+  [data-rev].es-visible {
+    animation: aparecer 0.4s ease backwards;
+  }
+  .como__txt.es-visible .pasos li,
+  .como__plano.es-visible .minicamilla {
+    animation: aparecer 0.3s ease backwards;
+  }
+  .pilar:hover .pilar__foto {
+    transform: none;
+  }
+  .tarjeta {
+    transition: none;
+  }
+  .tarjeta:hover {
+    transform: none;
+    box-shadow: none;
+  }
+}
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+}

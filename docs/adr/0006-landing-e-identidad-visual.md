@@ -15,6 +15,13 @@ La pantalla principal era un listado simple. El estudio necesita una **landing**
 - **Sin JavaScript donde no hace falta:** solo el menú del celular es un componente de cliente (se cierra al elegir, con Escape o tocando fuera). El resto es HTML del servidor; las preguntas son `<details>`.
 - El encabezado y el pie son comunes a todas las páginas; las páginas interiores conservan su contenedor centrado (`MainShell`).
 
+## Movimiento (portado del prototipo)
+- Todo vive en `app/animations.css` + `components/motion.tsx`. Regla: **el HTML sale completo y visible**; solo si el navegador sabe atar animaciones al scroll (`animation-timeline: view()`), o el plan B de JavaScript corre, y la persona no pidió menos movimiento, las piezas se arman. Solo se anima opacidad y transform.
+- Qué se mueve: la portada se asienta y su contenido entra escalonado, con paralaje suave y una flecha que invita a bajar; los títulos «se escriben» y su regla amarilla se estira; las fotos de los pilares y el momento se **dibujan** (cortina que se retrae + línea amarilla que baja por el filo); los pasos de reserva se escriben de a uno con su hilo; la sala se arma camilla por camilla y se enciende la elegida; los cuatro rayos se encienden como el neón (el momento protagonista); las tarjetas suben escalonadas y se levantan con el mouse; el menú subraya la sección que se está leyendo.
+- Plan B sin `animation-timeline`: `Reveal` marca `es-oculto`/`es-visible` con un `IntersectionObserver`, una sola vez por pieza, y no oculta lo que ya está a la vista al cargar.
+- **Menos movimiento** (`prefers-reduced-motion`): se apagan desplazamientos, cortina, línea, paralaje y flecha; quedan solo los fundidos de opacidad. (La regla global que anulaba *todas* las animaciones se quitó: ahora cada animación declara su versión reducida.)
+- Pie de página: el cuerpo es una columna (`flex min-h-screen flex-col`) y `<main>` se estira (`flex-1`), así el pie queda al fondo aunque la página sea corta (por ejemplo `/ingresar`).
+
 ## Consecuencias
 - (+) Cambiar de estudio es cambiar contenido, fotos y variables; no hay que tocar componentes.
 - (−) El contenido actual (equipo, textos, dirección, fotos) es de **ejemplo** hasta el relevamiento con el estudio; el pie lo avisa mientras `dataStatus` sea `example`.
