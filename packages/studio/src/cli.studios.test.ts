@@ -35,6 +35,8 @@ describe('CLI de estudios', () => {
     expect(missing.stderr).toContain('falta studio.config.ts')
     expect(run('new').status).toBe(1)
     expect(run('setup', 'pilates-bo').stderr).toContain('DATABASE_URL')
+    expect(run('owner', 'a@b.com', 'Ana').stderr).toContain('DATABASE_URL')
+    expect(run('owner').status).toBe(1)
     expect(run('inventado').status).toBe(1)
   })
 })

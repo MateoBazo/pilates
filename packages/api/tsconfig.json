@@ -1,7 +1,21 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "rootDir": "src", "outDir": "dist", "types": ["node"] },
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"]
+  },
   "include": ["src"],
   "exclude": ["src/**/*.test.ts"],
-  "references": [{ "path": "../domain" }, { "path": "../db" }]
+  "references": [
+    {
+      "path": "../domain"
+    },
+    {
+      "path": "../db"
+    },
+    {
+      "path": "../notifications"
+    }
+  ]
 }

@@ -9,6 +9,7 @@ import {
 import { fixedClock } from '@pilates/domain'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { cancelBooking, reserveSeat } from './booking'
+import { actorFor, adminActor } from './test-actors'
 
 /**
  * Pruebas de concurrencia (STANDARDS §11.1): peticiones SIMULTÁNEAS contra Postgres real.
@@ -57,6 +58,7 @@ describe('concurrencia', () => {
           reserveSeat(deps(), {
             idempotencyKey: key(),
             customerId,
+            actor: actorFor(customerId),
             sessionId,
             resourceId: resources[0] as string,
           }),
@@ -91,6 +93,7 @@ describe('concurrencia', () => {
         reserveSeat(deps(), {
           idempotencyKey: key(),
           customerId,
+          actor: actorFor(customerId),
           sessionId,
           resourceId: resources[i] as string,
         }),
@@ -114,6 +117,7 @@ describe('concurrencia', () => {
           reserveSeat(deps(), {
             idempotencyKey: key(),
             customerId,
+            actor: actorFor(customerId),
             sessionId,
             resourceId: resources[1] as string,
           }),
@@ -137,6 +141,7 @@ describe('concurrencia', () => {
           reserveSeat(deps(), {
             idempotencyKey: key(),
             customerId,
+            actor: actorFor(customerId),
             sessionId,
             resourceId: resources[i] as string,
           }),
@@ -155,7 +160,13 @@ describe('concurrencia', () => {
       const customerId = await seedCustomer(db.sql)
       await seedPurchase(db.sql, customerId, 5, EXPIRY, NOW)
       const sessionId = await seedSession(db.sql, CLASS_START)
-      const input = { idempotencyKey: key(), customerId, sessionId, resourceId: resources[2] as string }
+      const input = {
+        idempotencyKey: key(),
+        customerId,
+        actor: actorFor(customerId),
+        sessionId,
+        resourceId: resources[2] as string,
+      }
       const results = await Promise.all(Array.from({ length: 8 }, () => reserveSeat(deps(), input)))
       expect(new Set(results.map((r) => r.bookingId)).size).toBe(1)
       expect(results.filter((r) => !r.replayed)).toHaveLength(1)
@@ -171,11 +182,12 @@ describe('concurrencia', () => {
       const { bookingId } = await reserveSeat(deps(), {
         idempotencyKey: key(),
         customerId,
+        actor: actorFor(customerId),
         sessionId,
         resourceId: resources[3] as string,
       })
       const results = await Promise.allSettled(
-        Array.from({ length: 6 }, () => cancelBooking(deps(), { bookingId, policy })),
+        Array.from({ length: 6 }, () => cancelBooking(deps(), { actor: adminActor, bookingId, policy })),
       )
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
       for (const r of results) {
@@ -195,14 +207,16 @@ describe('concurrencia', () => {
       const { bookingId } = await reserveSeat(deps(), {
         idempotencyKey: key(),
         customerId: a,
+        actor: actorFor(a),
         sessionId,
         resourceId: resources[4] as string,
       })
       await Promise.allSettled([
-        cancelBooking(deps(), { bookingId, policy }),
+        cancelBooking(deps(), { actor: adminActor, bookingId, policy }),
         reserveSeat(deps(), {
           idempotencyKey: key(),
           customerId: b,
+          actor: actorFor(b),
           sessionId,
           resourceId: resources[4] as string,
         }),

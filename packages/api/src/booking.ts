@@ -10,6 +10,7 @@ import {
   setBookingStatus,
 } from '@pilates/db'
 import {
+  type Actor,
   assertBookable,
   type CancellationPolicy,
   type Clock,
@@ -17,6 +18,7 @@ import {
   DomainError,
   planConsume,
   refundEntries,
+  requireAccess,
   transition,
 } from '@pilates/domain'
 
@@ -30,6 +32,8 @@ export interface Deps {
 const idOf = (deps: Deps) => deps.newId ?? (() => crypto.randomUUID())
 
 export interface ReserveSeatInput {
+  /** Quién pide la reserva (se verifica el permiso antes de tocar nada). */
+  actor: Actor
   /** Clave de idempotencia (§5.6): repetirla devuelve la misma reserva sin duplicar nada. */
   idempotencyKey: string
   customerId: string
@@ -60,6 +64,8 @@ function translateInsertBookingError(e: unknown): never {
  * reserva + consumo de crédito + registro de idempotencia, o nada.
  */
 export async function reserveSeat(deps: Deps, input: ReserveSeatInput): Promise<ReserveSeatResult> {
+  // Autorización PRIMERO: un cliente solo reserva para sí; recepción/admin para cualquiera.
+  requireAccess(input.actor, 'booking:create', input.customerId)
   const newId = idOf(deps)
   return deps.sql.begin(async (tx) => {
     // 1. Serializar PRIMERO las operaciones de este cliente. El orden importa: la clave de idempotencia
@@ -124,6 +130,7 @@ export async function reserveSeat(deps: Deps, input: ReserveSeatInput): Promise<
 }
 
 export interface CancelBookingInput {
+  actor: Actor
   bookingId: string
   policy: CancellationPolicy
 }
@@ -139,6 +146,7 @@ export async function cancelBooking(deps: Deps, input: CancelBookingInput): Prom
     // Orden de locks: cliente → reserva (igual que reserveSeat, sin ciclos posibles).
     const peek = await findBooking(tx, input.bookingId)
     if (!peek) throw new DomainError('BOOKING_NOT_FOUND', 'Reserva no encontrada')
+    requireAccess(input.actor, 'booking:cancel', peek.customerId)
     await lockCustomer(tx, peek.customerId)
 
     const booking = await findBooking(tx, input.bookingId, true)

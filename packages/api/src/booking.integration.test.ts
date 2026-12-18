@@ -10,6 +10,7 @@ import {
 import { type Clock, fixedClock } from '@pilates/domain'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { cancelBooking, reserveSeat } from './booking'
+import { actorFor, adminActor } from './test-actors'
 
 let db: TestDatabase
 let resources: string[]
@@ -50,6 +51,7 @@ describe('reserveSeat', () => {
     const res = await reserveSeat(deps(), {
       idempotencyKey: key(),
       customerId,
+      actor: actorFor(customerId),
       sessionId,
       resourceId: resources[0] as string,
     })
@@ -65,6 +67,7 @@ describe('reserveSeat', () => {
       reserveSeat(deps(), {
         idempotencyKey: key(),
         customerId,
+        actor: actorFor(customerId),
         sessionId,
         resourceId: resources[0] as string,
       }),
@@ -81,6 +84,7 @@ describe('reserveSeat', () => {
       reserveSeat(deps(late), {
         idempotencyKey: key(),
         customerId,
+        actor: actorFor(customerId),
         sessionId: futureSession,
         resourceId: resources[0] as string,
       }),
@@ -94,6 +98,7 @@ describe('reserveSeat', () => {
       reserveSeat(deps(fixedClock(CLASS_START)), {
         idempotencyKey: key(),
         customerId,
+        actor: actorFor(customerId),
         sessionId,
         resourceId: resources[0] as string,
       }),
@@ -107,6 +112,7 @@ describe('reserveSeat', () => {
     await reserveSeat(deps(), {
       idempotencyKey: key(),
       customerId: a.customerId,
+      actor: actorFor(a.customerId),
       sessionId: a.sessionId,
       resourceId: resources[1] as string,
     })
@@ -114,6 +120,7 @@ describe('reserveSeat', () => {
       reserveSeat(deps(), {
         idempotencyKey: key(),
         customerId: customerB,
+        actor: actorFor(customerB),
         sessionId: a.sessionId,
         resourceId: resources[1] as string,
       }),
@@ -126,6 +133,7 @@ describe('reserveSeat', () => {
     await reserveSeat(deps(), {
       idempotencyKey: key(),
       customerId,
+      actor: actorFor(customerId),
       sessionId,
       resourceId: resources[2] as string,
     })
@@ -133,6 +141,7 @@ describe('reserveSeat', () => {
       reserveSeat(deps(), {
         idempotencyKey: key(),
         customerId,
+        actor: actorFor(customerId),
         sessionId,
         resourceId: resources[3] as string,
       }),
@@ -147,6 +156,7 @@ describe('reserveSeat', () => {
       reserveSeat(deps(), {
         idempotencyKey: key(),
         customerId,
+        actor: actorFor(customerId),
         sessionId: ghost,
         resourceId: resources[0] as string,
       }),
@@ -155,6 +165,7 @@ describe('reserveSeat', () => {
       reserveSeat(deps(), {
         idempotencyKey: key(),
         customerId: ghost,
+        actor: actorFor(ghost),
         sessionId,
         resourceId: resources[0] as string,
       }),
@@ -163,7 +174,13 @@ describe('reserveSeat', () => {
 
   it('idempotencia: repetir con la misma clave devuelve la misma reserva y cobra una sola vez', async () => {
     const { customerId, sessionId } = await setup(5)
-    const input = { idempotencyKey: key(), customerId, sessionId, resourceId: resources[4] as string }
+    const input = {
+      idempotencyKey: key(),
+      customerId,
+      actor: actorFor(customerId),
+      sessionId,
+      resourceId: resources[4] as string,
+    }
     const first = await reserveSeat(deps(), input)
     const second = await reserveSeat(deps(), input)
     expect(second).toEqual({ bookingId: first.bookingId, replayed: true })
@@ -177,6 +194,7 @@ describe('reserveSeat', () => {
     await reserveSeat(deps(), {
       idempotencyKey: k,
       customerId: a.customerId,
+      actor: actorFor(a.customerId),
       sessionId: a.sessionId,
       resourceId: resources[5] as string,
     })
@@ -184,6 +202,7 @@ describe('reserveSeat', () => {
       reserveSeat(deps(), {
         idempotencyKey: k,
         customerId: b.customerId,
+        actor: actorFor(b.customerId),
         sessionId: b.sessionId,
         resourceId: resources[6] as string,
       }),
@@ -196,6 +215,7 @@ describe('reserveSeat', () => {
     await reserveSeat(deps(), {
       idempotencyKey: key(),
       customerId: a.customerId,
+      actor: actorFor(a.customerId),
       sessionId: a.sessionId,
       resourceId: resources[7] as string,
     })
@@ -203,6 +223,7 @@ describe('reserveSeat', () => {
     const attempt = {
       idempotencyKey: k,
       customerId: b.customerId,
+      actor: actorFor(b.customerId),
       sessionId: a.sessionId,
       resourceId: resources[7] as string,
     }
@@ -219,6 +240,7 @@ describe('cancelBooking', () => {
     const { bookingId } = await reserveSeat(deps(), {
       idempotencyKey: key(),
       customerId: s.customerId,
+      actor: actorFor(s.customerId),
       sessionId: s.sessionId,
       resourceId: resources[9] as string,
     })
@@ -228,7 +250,9 @@ describe('cancelBooking', () => {
   it('a tiempo: devuelve el crédito al mismo lote y libera la camilla', async () => {
     const { customerId, sessionId, bookingId, lotId } = await booked()
     expect(await balanceOf(customerId)).toBe(4)
-    expect(await cancelBooking(deps(), { bookingId, policy })).toEqual({ outcome: 'refund' })
+    expect(await cancelBooking(deps(), { actor: adminActor, bookingId, policy })).toEqual({
+      outcome: 'refund',
+    })
     expect(await balanceOf(customerId)).toBe(5)
     const refund =
       await db.sql`select lot_id from credit_ledger where booking_id = ${bookingId} and kind = 'refund'`
@@ -240,6 +264,7 @@ describe('cancelBooking', () => {
       reserveSeat(deps(), {
         idempotencyKey: key(),
         customerId: other,
+        actor: actorFor(other),
         sessionId,
         resourceId: resources[9] as string,
       }),
@@ -249,7 +274,9 @@ describe('cancelBooking', () => {
   it('tarde (dentro de las 6 h): cancela pero NO devuelve el crédito', async () => {
     const { customerId, bookingId } = await booked()
     const lateClock = fixedClock(new Date('2026-03-10T08:00:00Z')) // 3 h antes
-    expect(await cancelBooking(deps(lateClock), { bookingId, policy })).toEqual({ outcome: 'forfeit' })
+    expect(await cancelBooking(deps(lateClock), { actor: adminActor, bookingId, policy })).toEqual({
+      outcome: 'forfeit',
+    })
     expect(await balanceOf(customerId)).toBe(4)
     const [b] = await db.sql`select status from booking where id = ${bookingId}`
     expect(b?.status).toBe('cancelled')
@@ -258,14 +285,14 @@ describe('cancelBooking', () => {
   it('justo en el límite de 6 h sí devuelve el crédito', async () => {
     const { customerId, bookingId } = await booked()
     const edge = fixedClock(new Date('2026-03-10T05:00:00Z'))
-    expect((await cancelBooking(deps(edge), { bookingId, policy })).outcome).toBe('refund')
+    expect((await cancelBooking(deps(edge), { actor: adminActor, bookingId, policy })).outcome).toBe('refund')
     expect(await balanceOf(customerId)).toBe(5)
   })
 
   it('cancelar dos veces: la segunda falla y el crédito no se devuelve dos veces', async () => {
     const { customerId, bookingId } = await booked()
-    await cancelBooking(deps(), { bookingId, policy })
-    await expect(cancelBooking(deps(), { bookingId, policy })).rejects.toMatchObject({
+    await cancelBooking(deps(), { actor: adminActor, bookingId, policy })
+    await expect(cancelBooking(deps(), { actor: adminActor, bookingId, policy })).rejects.toMatchObject({
       code: 'BOOKING_INVALID_TRANSITION',
     })
     expect(await balanceOf(customerId)).toBe(5)
@@ -273,10 +300,12 @@ describe('cancelBooking', () => {
 
   it('reserva inexistente y clase ya empezada', async () => {
     await expect(
-      cancelBooking(deps(), { bookingId: '00000000-0000-4000-8000-000000000000', policy }),
+      cancelBooking(deps(), { actor: adminActor, bookingId: '00000000-0000-4000-8000-000000000000', policy }),
     ).rejects.toMatchObject({ code: 'BOOKING_NOT_FOUND' })
     const { bookingId } = await booked()
-    await expect(cancelBooking(deps(fixedClock(CLASS_START)), { bookingId, policy })).rejects.toMatchObject({
+    await expect(
+      cancelBooking(deps(fixedClock(CLASS_START)), { actor: adminActor, bookingId, policy }),
+    ).rejects.toMatchObject({
       code: 'BOOKING_SESSION_STARTED',
     })
   })

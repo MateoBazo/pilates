@@ -188,9 +188,15 @@ importers:
       '@biomejs/biome':
         specifier: ^2.6.11
         version: 2.6.11
+      '@pilates/api':
+        specifier: workspace:*
+        version: link:packages/api
       '@pilates/db':
         specifier: workspace:*
         version: link:packages/db
+      '@pilates/notifications':
+        specifier: workspace:*
+        version: link:packages/notifications
       '@pilates/studio':
         specifier: workspace:*
         version: link:packages/studio
@@ -218,6 +224,9 @@ importers:
       '@pilates/domain':
         specifier: workspace:*
         version: link:../domain
+      '@pilates/notifications':
+        specifier: workspace:*
+        version: link:../notifications
 
   packages/db:
     dependencies:
@@ -240,6 +249,8 @@ importers:
       fast-check:
         specifier: ^5.0.1
         version: 5.0.1
+
+  packages/notifications: {}
 
   packages/studio:
     dependencies:

@@ -7,6 +7,7 @@
   },
   "dependencies": {
     "@pilates/db": "workspace:*",
-    "@pilates/domain": "workspace:*"
+    "@pilates/domain": "workspace:*",
+    "@pilates/notifications": "workspace:*"
   }
 }

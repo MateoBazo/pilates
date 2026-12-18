@@ -74,7 +74,7 @@ Un solo lenguaje para web, API y lógica permite compartir tipos y validaciones 
 | UI | **Tailwind CSS + shadcn/ui (Radix)** | Accesible por defecto; themable por estudio con variables CSS. |
 | Base de datos | **PostgreSQL** | Constraints parciales/de exclusión, transacciones fuertes, rangos de tiempo. Mejor opción para reservas. |
 | Acceso a datos / migraciones | **postgres.js** + **migraciones SQL escritas a mano** (versionadas en `packages/db/migrations`). Drizzle se evaluará cuando las consultas del panel justifiquen tipado de esquema (ADR-0002). | Los constraints parciales, triggers y exclusiones no se expresan en un ORM; el SQL es la fuente de verdad. |
-| Autenticación | **Better Auth** (teléfono/email + código OTP, sesiones por cookie httpOnly) | Sin lock-in. Reemplaza los "PIN" del prototipo. |
+| Autenticación | **Propia, sin servicios externos de identidad** (decisión firme; OTP + sesiones opacas, ADR-0003) | Sin contraseñas; probada con Postgres real. Reemplaza los "PIN" del prototipo. |
 | Pagos | Interfaz **`PaymentProvider`** con adaptadores (§9.1) | Sin Stripe; Bolivia usa QR, transferencias, efectivo y pasarelas locales. |
 | Mensajería | **WhatsApp Cloud API** (principal) + email (Resend) tras interfaz `Notifier` | WhatsApp es el canal dominante del cliente final en Bolivia. |
 | Jobs en segundo plano | **pg-boss** (cola sobre el mismo Postgres) | Una pieza menos que operar por instalación. |
@@ -269,12 +269,13 @@ Ventana de cancelación, penalización por cancelación tardía/no-show, límite
 ## 6. Seguridad y datos personales
 
 - **Aislamiento por instalación** (§4.5) en lugar de RLS multi-tenant. Credenciales de DB distintas por estudio; nunca compartir secretos entre instalaciones.
-- Sesiones en cookie `httpOnly`, `Secure`, `SameSite=Lax`; CSRF en mutaciones.
+- Acceso **sin contraseña**: código de 6 dígitos (10 min, un uso, 5 intentos, 5 pedidos/15 min por email) y sesión opaca de 30 días. En la base solo hay **hashes** (HMAC del código, SHA-256 del token). Respuestas **sin enumeración** de usuarios. Detalle y límites en ADR-0003.
+- Sesiones en cookie `httpOnly`, `Secure`, `SameSite=Lax`; CSRF en mutaciones (capa web, fase 4).
 - Roles: `owner`, `admin`, `coach`, `front_desk`, `customer`. **Matriz de permisos única** en `domain/access`, verificada en cada caso de uso (no solo en la UI). El cliente solo accede a lo suyo.
 - Rate limiting en login/OTP, creación de reservas y formularios públicos; protección anti-spam en OTP (costo de SMS/WhatsApp).
 - Secretos solo en variables de entorno/gestor de secretos; **nunca** en el repo (escaneo de secretos en CI). Los de cada estudio, separados.
 - **Nunca** guardar datos de tarjeta: lo hace la pasarela.
-- Datos personales mínimos (nombre, teléfono, email, historial). Exportar y borrar los datos de un cliente debe ser posible. Bolivia no tiene aún una ley integral de protección de datos personales equivalente al GDPR *(⚠️ verificar con asesoría legal)*; aun así se aplican buenas prácticas y el consentimiento explícito en el registro. Política de privacidad y términos por estudio.
+- Datos personales mínimos (nombre, teléfono, email, historial). El registro guarda la **fecha de consentimiento** (`customer.consent_at`) y no se completa sin aceptar la política de privacidad. Exportar y borrar los datos de un cliente debe ser posible. Bolivia no tiene aún una ley integral de protección de datos personales equivalente al GDPR *(⚠️ verificar con asesoría legal)*; aun así se aplican buenas prácticas y el consentimiento explícito en el registro. Política de privacidad y términos por estudio.
 - Logs sin datos sensibles. Backups automáticos con restauración **probada** trimestralmente.
 - Cabeceras de seguridad (CSP, HSTS, X-Frame-Options); revisión OWASP Top 10 en cada release.
 

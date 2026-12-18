@@ -11,6 +11,14 @@ export type DomainErrorCode =
   | 'LEDGER_INVALID_ENTRY'
   | 'IDEMPOTENCY_KEY_REUSED'
   | 'POLICY_INVALID'
+  | 'AUTH_UNAUTHENTICATED'
+  | 'AUTH_INVALID_CODE'
+  | 'AUTH_CODE_LOCKED'
+  | 'AUTH_RATE_LIMITED'
+  | 'AUTH_CONSENT_REQUIRED'
+  | 'AUTH_INVALID_INPUT'
+  | 'FORBIDDEN'
+  | 'USER_NOT_FOUND'
 
 export class DomainError extends Error {
   readonly code: DomainErrorCode
