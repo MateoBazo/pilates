@@ -22,6 +22,7 @@ import {
   reserveSeat,
   resetPassword,
   retireTemplate,
+  searchCustomers,
   setTemplateActiveStatus,
   voidPayment,
 } from '@pilates/api'
@@ -30,6 +31,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { sessionCookie, sessionCookieName } from '@/lib/cookie'
 import { logError } from '@/lib/log'
+import { userMessage } from '@/lib/messages'
 import { container, currentActor, requestClientIp } from '@/lib/server'
 
 const text = (f: FormData, k: string) => {
@@ -421,4 +423,37 @@ export async function adjustCreditsAction(form: FormData): Promise<void> {
     target = `/admin/clientes/${encodeURIComponent(customerId)}${q({ e: codeOf(e) })}`
   }
   redirect(target)
+}
+
+export interface CustomerSearchState {
+  /** Lo que se buscó (solo para volver a mostrarlo en el campo; nunca va en la URL). */
+  q: string
+  items: Array<{ customerId: string; fullName: string; email: string | null; phone: string }>
+  error?: string
+}
+
+/** Búsqueda por POST: el nombre/correo/celular tecleado no queda en la URL, el historial ni los logs de acceso. */
+export async function searchCustomersAction(
+  _prev: CustomerSearchState,
+  form: FormData,
+): Promise<CustomerSearchState> {
+  const q = text(form, 'q').slice(0, 100)
+  try {
+    const c = await container()
+    const actor = await currentActor()
+    if (!actor) throw new DomainError('AUTH_UNAUTHENTICATED', 'Ingresa')
+    const found = await searchCustomers({ sql: c.sql }, actor, q)
+    return {
+      q,
+      items: found.map((f) => ({
+        customerId: f.customerId,
+        fullName: f.fullName,
+        email: f.email,
+        phone: f.phone,
+      })),
+    }
+  } catch (e) {
+    if (!(e instanceof DomainError)) logError('clientes', e)
+    return { q, items: [], error: userMessage(e) }
+  }
 }
