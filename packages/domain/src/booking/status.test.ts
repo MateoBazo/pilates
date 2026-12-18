@@ -21,6 +21,8 @@ const valid: Array<[BookingStatus, BookingEvent, BookingStatus]> = [
   ['confirmed', 'attend', 'attended'],
   ['confirmed', 'mark_no_show', 'no_show'],
   ['confirmed', 'cancel', 'cancelled'],
+  ['attended', 'mark_no_show', 'no_show'],
+  ['no_show', 'attend', 'attended'],
 ]
 
 describe('máquina de estados de la reserva', () => {
@@ -45,9 +47,13 @@ describe('máquina de estados de la reserva', () => {
     }
   })
 
-  it('los estados finales no tienen salida', () => {
-    for (const s of ['attended', 'no_show', 'cancelled', 'expired'] as const) {
+  it('cancelled y expired no tienen salida; attended/no_show solo se corrigen entre sí', () => {
+    for (const s of ['cancelled', 'expired'] as const) {
       for (const e of events) expect(canTransition(s, e)).toBe(false)
+    }
+    for (const e of events) {
+      expect(canTransition('attended', e)).toBe(e === 'mark_no_show')
+      expect(canTransition('no_show', e)).toBe(e === 'attend')
     }
   })
 
@@ -67,7 +73,7 @@ describe('máquina de estados de la reserva', () => {
           if (canTransition(s, ev)) {
             expect(finalReached).toBe(false)
             s = transition(s, ev)
-            if (['attended', 'no_show', 'cancelled', 'expired'].includes(s)) finalReached = true
+            if (['cancelled', 'expired'].includes(s)) finalReached = true
           }
         }
         expect(bookingStatuses).toContain(s)

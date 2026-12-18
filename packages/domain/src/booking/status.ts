@@ -9,7 +9,7 @@ export type BookingEvent = 'confirm' | 'attend' | 'mark_no_show' | 'cancel' | 'e
  * Única fuente de verdad de las transiciones (STANDARDS §5.4).
  *
  *   held ──► confirmed ──► attended
- *     │         ├────────► no_show
+ *     │         ├────────► no_show  (attended ⇄ no_show: corrección de una marca)
  *     │         └────────► cancelled
  *     ├──► cancelled
  *     └──► expired
@@ -17,8 +17,10 @@ export type BookingEvent = 'confirm' | 'attend' | 'mark_no_show' | 'cancel' | 'e
 const transitions: Record<BookingStatus, Partial<Record<BookingEvent, BookingStatus>>> = {
   held: { confirm: 'confirmed', cancel: 'cancelled', expire: 'expired' },
   confirmed: { attend: 'attended', mark_no_show: 'no_show', cancel: 'cancelled' },
-  attended: {},
-  no_show: {},
+  // Corregir un error de marca (tocó «no vino» por equivocación): pasan de uno al otro. El crédito ya se
+  // consumió al reservar en ambos casos, así que corregir no mueve créditos.
+  attended: { mark_no_show: 'no_show' },
+  no_show: { attend: 'attended' },
   cancelled: {},
   expired: {},
 }

@@ -27,8 +27,9 @@ El buzón donde "llegan" los códigos: **http://localhost:8025**
 4. **Reservar**: entra como cliente, abre una clase, elige una camilla. Los créditos bajan en 1. Prueba reservar la misma camilla desde otra ventana.
 5. **Cancelar**: desde "Mis reservas". Con más de 6 horas de anticipación el crédito vuelve; con menos, no.
 6. **Panel**: entra como owner → clase → ves quién asiste. "Cancelar esta clase" devuelve los créditos a todos.
-7. **Cobros** (entra como owner → «Cobros»): busca `cliente@pilatesbo.local`, cobra un paquete (elige efectivo, transferencia o QR) y mira que los créditos suban. Luego anula ese pago con un motivo: los créditos vuelven a bajar. Si el cliente ya usó un crédito de ese paquete, no deja anular.
-8. Sin sesión, `/mis-reservas` y `/admin` te mandan a ingresar. Un cliente no puede abrir `/admin`.
+7. **Asistencia**: entra a una clase que ya empezó (en el panel) y marca «Asistió» / «No vino» en cada persona; prueba corregir una marca. Antes de la hora de inicio los botones no aparecen. «No vino» no devuelve el crédito.
+8. **Cobros** (entra como owner → «Cobros»): busca `cliente@pilatesbo.local`, cobra un paquete (elige efectivo, transferencia o QR) y mira que los créditos suban. Luego anula ese pago con un motivo: los créditos vuelven a bajar. Si el cliente ya usó un crédito de ese paquete, no deja anular.
+9. Sin sesión, `/mis-reservas` y `/admin` te mandan a ingresar. Un cliente no puede abrir `/admin`.
 
 ## Comandos útiles
 | Comando | Qué hace |
@@ -36,7 +37,7 @@ El buzón donde "llegan" los códigos: **http://localhost:8025**
 | `pnpm local:seed` | repetible: no duplica nada; agrega las clases nuevas del calendario |
 | `pnpm local:down` / `pnpm local:up` | apaga / enciende (los datos se conservan) |
 | `pnpm local:reset` | apaga y **borra** todos los datos locales |
-| `pnpm test:e2e` | las pruebas de navegador (21 casos) contra tu entorno local |
+| `pnpm test:e2e` | las pruebas de navegador (24 casos) contra tu entorno local |
 | `pnpm verify` | todo el control de calidad (necesita Docker abierto) |
 
 ## Lo que todavía NO existe

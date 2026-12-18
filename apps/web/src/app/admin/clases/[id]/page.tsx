@@ -5,7 +5,7 @@ import { notFound, redirect } from 'next/navigation'
 import { formatDay, formatTime } from '@/lib/format'
 import { container, currentActor } from '@/lib/server'
 import { Notice } from '@/lib/ui'
-import { cancelSessionAction } from '../../../actions'
+import { cancelSessionAction, markAttendanceAction } from '../../../actions'
 
 export const dynamic = 'force-dynamic'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -15,10 +15,10 @@ export default async function AdminClase({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ e?: string }>
+  searchParams: Promise<{ e?: string; ok?: string }>
 }) {
   const { id } = await params
-  const { e } = await searchParams
+  const { e, ok } = await searchParams
   if (!UUID.test(id)) notFound()
   const actor = await currentActor()
   if (!actor) redirect('/ingresar')
@@ -29,6 +29,8 @@ export default async function AdminClase({
   if (!session) notFound()
   const attendees = await getAttendees(c, actor, id)
   const canManage = can(actor.role, 'class:manage')
+  const canMark =
+    can(actor.role, 'attendance:mark') && session.status === 'scheduled' && c.clock.now() >= session.startsAt
 
   return (
     <>
@@ -42,7 +44,7 @@ export default async function AdminClase({
         {session.status === 'cancelled' && <span className="ml-2 font-medium text-red-700">Cancelada</span>}
       </p>
       <div className="mt-6">
-        <Notice error={e} />
+        <Notice error={e} ok={ok} />
       </div>
 
       <h2 className="mt-4 text-xl font-semibold">
@@ -57,7 +59,35 @@ export default async function AdminClase({
               <span>
                 <strong>{a.resourceLabel}</strong> · {a.fullName}
               </span>
-              <span className="text-ink/60">{a.phone}</span>
+              <span className="flex items-center gap-3">
+                <span className="text-ink/60">{a.phone}</span>
+                {a.status === 'attended' && <span className="font-medium text-emerald-700">Asistió</span>}
+                {a.status === 'no_show' && <span className="font-medium text-red-700">No vino</span>}
+              </span>
+              {canMark && (
+                <form action={markAttendanceAction} className="flex gap-2">
+                  <input type="hidden" name="sessionId" value={id} />
+                  <input type="hidden" name="bookingId" value={a.bookingId} />
+                  <button
+                    type="submit"
+                    name="attended"
+                    value="yes"
+                    disabled={a.status === 'attended'}
+                    className="min-h-9 rounded-lg border border-emerald-300 px-3 text-emerald-800 disabled:opacity-40"
+                  >
+                    Asistió
+                  </button>
+                  <button
+                    type="submit"
+                    name="attended"
+                    value="no"
+                    disabled={a.status === 'no_show'}
+                    className="min-h-9 rounded-lg border border-red-300 px-3 text-red-800 disabled:opacity-40"
+                  >
+                    No vino
+                  </button>
+                </form>
+              )}
             </li>
           ))}
         </ul>

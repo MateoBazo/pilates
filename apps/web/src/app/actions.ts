@@ -8,6 +8,7 @@ import {
   type LoginResult,
   login,
   logout,
+  markAttendance,
   type PaymentMethod,
   paymentMethods,
   recordManualPayment,
@@ -280,6 +281,26 @@ export async function voidPaymentAction(form: FormData): Promise<void> {
     target = `/admin/cobros${q({ c: customerId, ok: 'voided' })}`
   } catch (e) {
     target = `/admin/cobros${q({ c: customerId, e: codeOf(e) })}`
+  }
+  redirect(target)
+}
+
+// ─────────────────────────── asistencia ───────────────────────────
+
+export async function markAttendanceAction(form: FormData): Promise<void> {
+  const c = await container()
+  const sessionId = text(form, 'sessionId')
+  let target: string
+  try {
+    const actor = await currentActor()
+    if (!actor) throw new DomainError('AUTH_UNAUTHENTICATED', 'Ingresa')
+    await markAttendance(
+      { sql: c.sql, clock: c.clock },
+      { actor, bookingId: text(form, 'bookingId'), attended: text(form, 'attended') === 'yes' },
+    )
+    target = `/admin/clases/${encodeURIComponent(sessionId)}${q({ ok: 'attendance' })}`
+  } catch (e) {
+    target = `/admin/clases/${encodeURIComponent(sessionId)}${q({ e: codeOf(e) })}`
   }
   redirect(target)
 }
