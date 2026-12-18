@@ -1,6 +1,7 @@
 export * from './attendance'
 export * from './auth'
 export * from './booking'
+export * from './customers'
 export * from './password'
 export * from './payments'
 export * from './scheduling'

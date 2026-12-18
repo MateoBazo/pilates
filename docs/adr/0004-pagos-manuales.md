@@ -19,3 +19,6 @@ El MVP no cobra en línea (decisión de producto: efectivo, transferencia o QR q
 - (+) Cada crédito tiene su pago y su responsable; doble clic y reintentos son inofensivos.
 - (−) Sin conciliación bancaria ni comprobantes adjuntos todavía. Reembolsos de dinero y ajustes sobre pagos ya usados son manuales (`credits:adjust`, aún sin pantalla).
 - Cuando haya pasarela (QR dinámico, Libélula), un proveedor nuevo debe terminar en esta misma tabla y entrada de libro.
+
+## Adenda: ajustes manuales de créditos
+`adjustCredits` (`packages/api/src/customers.ts`) cubre regalos, compensaciones y correcciones. Solo admin/owner (`credits:adjust`), motivo obligatorio, máximo 200 por ajuste e idempotente por clave. **Positivo** = lote nuevo con vigencia propia (30 días por defecto). **Negativo** = se descuenta FIFO de los lotes vigentes y falla con `CREDITS_INSUFFICIENT` si no alcanza (nunca queda saldo negativo ni se tocan lotes vencidos). Cada movimiento guarda quién lo hizo. Es la salida para lo que `voidPayment` no puede anular (pago ya usado). La ficha del cliente (`/admin/clientes/<id>`) muestra lotes, movimientos, reservas y pagos; la búsqueda trata los comodines de LIKE como texto literal.
