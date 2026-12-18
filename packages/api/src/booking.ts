@@ -5,6 +5,7 @@ import {
   insertLedgerEntry,
   loadLedger,
   lockCustomer,
+  lockSession,
   pgError,
   type Sql,
   setBookingStatus,
@@ -12,6 +13,7 @@ import {
 import {
   type Actor,
   assertBookable,
+  assertWithinAdvance,
   type CancellationPolicy,
   type Clock,
   cancellationOutcome,
@@ -39,6 +41,8 @@ export interface ReserveSeatInput {
   customerId: string
   sessionId: string
   resourceId: string
+  /** Política del estudio: máximo de días hacia adelante que se puede reservar. Sin valor = sin límite. */
+  maxAdvanceBookingDays?: number
 }
 
 export interface ReserveSeatResult {
@@ -68,7 +72,13 @@ export async function reserveSeat(deps: Deps, input: ReserveSeatInput): Promise<
   requireAccess(input.actor, 'booking:create', input.customerId)
   const newId = idOf(deps)
   return deps.sql.begin(async (tx) => {
-    // 1. Serializar PRIMERO las operaciones de este cliente. El orden importa: la clave de idempotencia
+    // 0. Orden de locks (STANDARDS §5.6.1): SESIÓN → cliente → reserva. El lock compartido sobre la sesión
+    //    deja reservar a muchos a la vez, pero hace que cancelar la clase espere a las reservas en curso
+    //    (y que las siguientes la vean ya cancelada). Nunca al revés: provocaría deadlocks.
+    const session = await lockSession(tx, input.sessionId, 'share')
+    if (!session) throw new DomainError('SESSION_NOT_FOUND', 'Clase no encontrada')
+
+    // 1. Serializar las operaciones de este cliente. El orden importa: la clave de idempotencia
     //    tiene una FK a customer (lock compartido sobre la fila); si se reclamara antes, dos peticiones
     //    del mismo cliente se bloquearían mutuamente al pedir el FOR UPDATE (deadlock 40P01).
     if (!(await lockCustomer(tx, input.customerId))) {
@@ -93,9 +103,11 @@ export async function reserveSeat(deps: Deps, input: ReserveSeatInput): Promise<
 
     // 3. Reglas de dominio.
     const now = deps.clock.now()
-    const session = await findSession(tx, input.sessionId)
-    if (!session) throw new DomainError('SESSION_NOT_FOUND', 'Clase no encontrada')
+    if (session.status === 'cancelled') throw new DomainError('SESSION_CANCELLED', 'La clase fue cancelada')
     assertBookable(session.startsAt, now)
+    if (input.maxAdvanceBookingDays !== undefined) {
+      assertWithinAdvance(session.startsAt, now, input.maxAdvanceBookingDays)
+    }
 
     const ledger = await loadLedger(tx, input.customerId)
     const allocations = planConsume(ledger, now, 1)

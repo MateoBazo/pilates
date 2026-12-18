@@ -37,3 +37,18 @@ export function cancellationOutcome(
   const msBefore = startsAt.getTime() - now.getTime()
   return msBefore >= policy.freeCancelHoursBefore * HOUR_MS ? 'refund' : 'forfeit'
 }
+
+const DAY_MS = 86_400_000
+
+/** Solo se puede reservar hasta `maxAdvanceDays` días hacia adelante (política del estudio). */
+export function assertWithinAdvance(startsAt: Date, now: Date, maxAdvanceDays: number): void {
+  if (!Number.isFinite(maxAdvanceDays) || maxAdvanceDays < 0) {
+    throw new DomainError('POLICY_INVALID', `maxAdvanceBookingDays inválido: ${maxAdvanceDays}`)
+  }
+  if (startsAt.getTime() - now.getTime() > maxAdvanceDays * DAY_MS) {
+    throw new DomainError(
+      'BOOKING_TOO_FAR',
+      `Solo se puede reservar con hasta ${maxAdvanceDays} días de anticipación`,
+    )
+  }
+}

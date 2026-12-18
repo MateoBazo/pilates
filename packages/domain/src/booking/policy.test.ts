@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DomainError } from '../errors'
-import { assertBookable, assertValidPolicy, cancellationOutcome } from './policy'
+import { assertBookable, assertValidPolicy, assertWithinAdvance, cancellationOutcome } from './policy'
 
 const startsAt = new Date('2026-03-10T11:00:00Z') // 07:00 en La Paz (UTC−4)
 const policy = { freeCancelHoursBefore: 6 }
@@ -43,5 +43,27 @@ describe('política de cancelación', () => {
     expect(() => assertBookable(startsAt, at('2026-03-10T10:59:59Z'))).not.toThrow()
     expect(() => assertBookable(startsAt, startsAt)).toThrow(DomainError)
     expect(() => assertBookable(startsAt, at('2026-03-10T12:00:00Z'))).toThrow(DomainError)
+  })
+})
+
+describe('límite de anticipación', () => {
+  const now = new Date('2026-03-01T12:00:00Z')
+  const plusDays = (d: number, extraMs = 0) => new Date(now.getTime() + d * 86_400_000 + extraMs)
+
+  it('permite hasta el límite exacto (14 días) y rechaza un milisegundo más', () => {
+    expect(() => assertWithinAdvance(plusDays(14), now, 14)).not.toThrow()
+    expect(() => assertWithinAdvance(plusDays(14, 1), now, 14)).toThrowError(
+      expect.objectContaining({ code: 'BOOKING_TOO_FAR' }),
+    )
+  })
+
+  it('una clase cercana siempre se puede reservar', () => {
+    expect(() => assertWithinAdvance(plusDays(0, 60_000), now, 14)).not.toThrow()
+  })
+
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])('rechaza una política inválida (%s)', (d) => {
+    expect(() => assertWithinAdvance(plusDays(1), now, d)).toThrowError(
+      expect.objectContaining({ code: 'POLICY_INVALID' }),
+    )
   })
 })
