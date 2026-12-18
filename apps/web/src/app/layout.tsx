@@ -27,7 +27,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   }
   return (
     <html lang="es">
-      <body className="min-h-screen font-sans antialiased">
+      <body className="flex min-h-screen flex-col font-sans antialiased">
         <SiteHeader name={studio.config.name} role={actor?.role ?? null} />
         <MainShell>{children}</MainShell>
         <SiteFooter

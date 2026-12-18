@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource-variable/archivo";
+@import "./animations.css";
 
 /* La marca de cada estudio viene de studios/<slug>/theme.css (variables --brand-*). */
 @theme inline {
@@ -9,6 +10,11 @@
   --color-ink: var(--brand-text);
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: "Archivo Variable", "Arial Black", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Curva de salida decidida para todo el movimiento. */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 body {
@@ -21,12 +27,12 @@ body {
   outline-offset: 2px;
 }
 
+/* Con «menos movimiento» no hay transiciones; las animaciones de la landing se apagan una por una en
+   animations.css (quedan solo los fundidos de opacidad, que no desplazan nada). */
 @media (prefers-reduced-motion: reduce) {
   * {
     /* biome-ignore lint/complexity/noImportantStyles: «reducir movimiento» debe ganarle a cualquier clase utilitaria */
     transition: none !important;
-    /* biome-ignore lint/complexity/noImportantStyles: ídem */
-    animation: none !important;
   }
 }
 

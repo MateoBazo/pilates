@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { logoutAction } from '@/app/actions'
 import { Bolt } from './bolt'
 import { MobileMenu } from './mobile-menu'
+import { SectionSpy } from './motion'
 
 const sections = [
   ['Horarios', '/#horarios'],
@@ -14,7 +15,7 @@ const sections = [
 ] as const
 
 const linkCls =
-  'rounded px-3 py-2 text-sm font-medium text-white/80 transition-colors hover:text-white focus-visible:outline-white'
+  'relative rounded px-3 py-2 text-sm font-medium text-white/80 transition-colors hover:text-white focus-visible:outline-white'
 
 export function SiteHeader({ name, role }: { name: string; role: Role | null }) {
   const account: [string, string][] = []
@@ -74,6 +75,7 @@ export function SiteHeader({ name, role }: { name: string; role: Role | null }) 
         </div>
 
         {/* Celular: el mismo contenido en un menú desplegable. */}
+        <SectionSpy ids={sections.map(([, href]) => href.slice(2))} />
         <MobileMenu key={role ?? 'guest'} items={[...sections, ...account]}>
           {auth}
         </MobileMenu>

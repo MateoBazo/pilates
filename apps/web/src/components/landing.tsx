@@ -1,12 +1,16 @@
 import type { Landing as LandingContent, StudioImage, StudioImages } from '@pilates/studio'
 import Image from 'next/image'
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { formatBob, formatTime } from '@/lib/format'
 import type { WeekDay, WeekSession } from '@/lib/week'
 import { Bolt } from './bolt'
+import { Parallax, Rayos } from './motion'
 
 export type Images = StudioImages
+
+/** Escalona a los hermanos de una grilla en el revelado (`--i`). */
+const step = (n: number) => ({ '--i': Math.min(n, 5) }) as CSSProperties
 
 const h2 = 'font-display text-3xl font-black uppercase leading-[1.05] tracking-tight sm:text-5xl'
 const pill =
@@ -23,6 +27,16 @@ function Eyebrow({ children, light = false }: { children: ReactNode; light?: boo
       <Bolt className="h-4 w-4 text-accent" />
       {children}
     </p>
+  )
+}
+
+/** Eyebrow + título que se escribe + regla amarilla que se estira al entrar en pantalla. */
+function SectionHead({ eyebrow, children }: { eyebrow: string; children: ReactNode }) {
+  return (
+    <div className="seccion__cab" data-rev>
+      <Eyebrow>{eyebrow}</Eyebrow>
+      <h2 className={`${h2} mt-3`}>{children}</h2>
+    </div>
   )
 }
 
@@ -66,12 +80,15 @@ export function Hero({
 }) {
   return (
     <section className="on-dark relative isolate flex min-h-[calc(100svh-3.5rem)] items-end overflow-hidden bg-brand text-white">
-      <Photo img={img.hero} alt="La sala de reformers del estudio" sizes="100vw" priority className="-z-20" />
+      <div aria-hidden="true" data-parallax className="hero__fondo absolute -z-20">
+        <Photo img={img.hero} alt="" sizes="100vw" priority />
+      </div>
+      <Parallax />
       <div
         aria-hidden="true"
         className="absolute inset-0 -z-10 bg-gradient-to-t from-black/90 via-black/50 to-black/30"
       />
-      <div className="mx-auto w-full max-w-6xl px-4 pb-14 pt-32 sm:pb-20">
+      <div className="hero__contenido mx-auto w-full max-w-6xl px-4 pb-14 pt-32 sm:pb-20">
         {landing.eyebrow && <Eyebrow light>{landing.eyebrow}</Eyebrow>}
         <h1 className="mt-5 font-display text-[clamp(3.25rem,13vw,9rem)] font-black uppercase leading-[.9] tracking-tighter">
           {name}
@@ -98,6 +115,15 @@ export function Hero({
           </ul>
         )}
       </div>
+      <a
+        href="#horarios"
+        className="hero__scroll absolute bottom-3 left-1/2 hidden h-14 w-11 -translate-x-1/2 justify-center text-white/70 hover:text-white lg:flex"
+      >
+        <span className="sr-only">Bajar a los horarios</span>
+        <span aria-hidden="true" className="text-xl">
+          ↓
+        </span>
+      </a>
     </section>
   )
 }
@@ -118,8 +144,7 @@ export function Schedule({
   return (
     <section id="horarios" className="bg-white py-20">
       <div className="mx-auto max-w-6xl px-4">
-        <Eyebrow>Horarios</Eyebrow>
-        <h2 className={`${h2} mt-3`}>Reserva tu lugar en la semana</h2>
+        <SectionHead eyebrow="Horarios">Reserva tu lugar en la semana</SectionHead>
 
         {!signedIn && (
           <div className="mt-6 flex flex-col gap-4 rounded-2xl bg-accent/20 p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -142,8 +167,8 @@ export function Schedule({
           <p className="mt-10 text-ink/65">Pronto publicaremos los horarios de la semana.</p>
         ) : (
           <ol className="mt-10 grid gap-x-3 gap-y-8 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-            {days.map((d) => (
-              <li key={d.key} aria-label={`${d.weekday} ${d.date}`}>
+            {days.map((d, di) => (
+              <li key={d.key} aria-label={`${d.weekday} ${d.date}`} data-rev style={step(di)}>
                 <div className="flex items-baseline justify-between border-b-2 border-ink pb-2">
                   <span className="font-display text-xl font-black uppercase">{d.weekday}</span>
                   <span className="text-xs text-ink/65">{d.isToday ? 'Hoy' : d.date}</span>
@@ -214,7 +239,7 @@ export function Manifesto({ landing, img }: { landing: LandingContent; img: Imag
   return (
     <section className="relative isolate overflow-hidden bg-[#b4b2b0] py-24 text-ink">
       <Photo img={img.texture} alt="" sizes="100vw" className="-z-10" />
-      <div className="mx-auto max-w-3xl px-4">
+      <div className="mx-auto max-w-3xl px-4" data-rev>
         <h2 className={h2}>{m.title}</h2>
         <div className="mt-6 space-y-4 text-base leading-relaxed sm:text-lg">
           {m.paragraphs.map((p) => (
@@ -230,13 +255,18 @@ export function Pillars({ landing, img }: { landing: LandingContent; img: Images
   if (landing.pillars.length === 0) return null
   return (
     <section className="on-dark grid bg-brand text-white md:grid-cols-3">
-      {landing.pillars.map((p) => (
-        <article key={p.title} className="relative isolate aspect-[3/4] overflow-hidden">
+      {landing.pillars.map((p, i) => (
+        <article
+          key={p.title}
+          className="pilar relative isolate aspect-[3/4] overflow-hidden"
+          data-rev
+          style={step(i)}
+        >
           <Photo
             img={p.image ? img[p.image] : undefined}
             alt=""
             sizes="(min-width: 768px) 33vw, 100vw"
-            className="-z-20 transition-transform duration-700 hover:scale-105"
+            className="pilar__foto -z-20"
           />
           <div
             aria-hidden="true"
@@ -257,11 +287,15 @@ export function ClassTypes({ landing }: { landing: LandingContent }) {
   return (
     <section id="clases" className="bg-paper py-20">
       <div className="mx-auto max-w-6xl px-4">
-        <Eyebrow>Nuestras clases</Eyebrow>
-        <h2 className={`${h2} mt-3`}>Elige cómo quieres entrenar</h2>
+        <SectionHead eyebrow="Nuestras clases">Elige cómo quieres entrenar</SectionHead>
         <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {landing.classTypes.map((t) => (
-            <li key={t.name} className="rounded-2xl border border-ink/10 bg-white p-6">
+          {landing.classTypes.map((t, i) => (
+            <li
+              key={t.name}
+              className="tarjeta rounded-2xl border border-ink/10 bg-white p-6"
+              data-rev
+              style={step(i)}
+            >
               <h3 className="font-display text-2xl font-black uppercase">{t.name}</h3>
               <p className="mt-1 text-xs font-bold uppercase tracking-wider text-ink/65">
                 {t.minutes} min · {t.level}
@@ -285,7 +319,8 @@ function RoomPlan({ reformers }: { reformers: number }) {
       return (
         <span
           key={k}
-          className={`flex h-14 items-center justify-center rounded-md text-xs font-bold ${k === 4 ? 'bg-accent text-ink' : 'bg-white/10 text-white/60'}`}
+          style={{ '--n': k <= top ? k - 1 : k } as CSSProperties}
+          className={`minicamilla flex h-14 items-center justify-center rounded-md text-xs font-bold ${k === 4 ? 'es-elegida bg-accent text-ink' : 'bg-white/10 text-white/60'}`}
         >
           {k}
         </span>
@@ -293,12 +328,15 @@ function RoomPlan({ reformers }: { reformers: number }) {
     })
   const cols = { gridTemplateColumns: `repeat(${top}, minmax(0, 1fr))` }
   return (
-    <div aria-hidden="true" className="rounded-2xl bg-brand p-5 sm:p-7">
+    <div aria-hidden="true" className="minisala rounded-2xl bg-brand p-5 sm:p-7">
       <div className="grid gap-2" style={cols}>
         {row(1, top)}
       </div>
       <div className="my-3 flex justify-center">
-        <span className="rounded-md border border-dashed border-white/30 px-4 py-2 text-[11px] uppercase tracking-widest text-white/50">
+        <span
+          style={{ '--n': top } as CSSProperties}
+          className="minicamilla rounded-md border border-dashed border-white/30 px-4 py-2 text-[11px] uppercase tracking-widest text-white/50"
+        >
           Instructor
         </span>
       </div>
@@ -314,12 +352,11 @@ export function HowToBook({ landing, reformers }: { landing: LandingContent; ref
   return (
     <section id="como-reservar" className="bg-white py-20">
       <div className="mx-auto grid max-w-6xl gap-12 px-4 lg:grid-cols-2 lg:items-center">
-        <div>
-          <Eyebrow>Cómo reservar</Eyebrow>
-          <h2 className={`${h2} mt-3`}>Tu lugar, elegido por ti</h2>
-          <ol className="mt-8 space-y-6">
+        <div className="como__txt" data-rev>
+          <SectionHead eyebrow="Cómo reservar">Tu lugar, elegido por ti</SectionHead>
+          <ol className="pasos mt-8 space-y-6">
             {landing.steps.map((s, i) => (
-              <li key={s.title} className="flex gap-4">
+              <li key={s.title} className="flex gap-4" style={step(i)}>
                 <span
                   aria-hidden="true"
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent font-display font-black"
@@ -337,7 +374,7 @@ export function HowToBook({ landing, reformers }: { landing: LandingContent; ref
             Quiero empezar
           </Link>
         </div>
-        <div>
+        <div className="como__plano" data-rev>
           <RoomPlan reformers={reformers} />
           <p className="mt-3 text-sm text-ink/65">
             Así ves la sala al reservar: {reformers} camillas, la del instructor al medio y la tuya elegida
@@ -354,7 +391,7 @@ export function Band({ text }: { text?: string | undefined }) {
   return (
     <section className="bg-accent py-20 text-ink">
       <div className="mx-auto max-w-6xl px-4">
-        <Bolt className="mb-5 h-10 w-10" />
+        <Rayos />
         <p className="max-w-[16ch] font-display text-4xl font-black uppercase leading-[1.02] tracking-tight sm:text-6xl">
           {text}
         </p>
@@ -376,11 +413,15 @@ export function Coaches({ landing }: { landing: LandingContent }) {
   return (
     <section id="coaches" className="bg-paper py-20">
       <div className="mx-auto max-w-6xl px-4">
-        <Eyebrow>El equipo</Eyebrow>
-        <h2 className={`${h2} mt-3`}>Quiénes te dan clase</h2>
+        <SectionHead eyebrow="El equipo">Quiénes te dan clase</SectionHead>
         <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {landing.coaches.map((c) => (
-            <li key={c.name} className="rounded-2xl border border-ink/10 bg-white p-6">
+          {landing.coaches.map((c, i) => (
+            <li
+              key={c.name}
+              className="tarjeta rounded-2xl border border-ink/10 bg-white p-6"
+              data-rev
+              style={step(i)}
+            >
               <span
                 aria-hidden="true"
                 className="flex h-16 w-16 items-center justify-center rounded-full bg-brand font-display text-xl font-black text-accent"
@@ -402,8 +443,13 @@ export function Coaches({ landing }: { landing: LandingContent }) {
 export function Moment({ img }: { img: Images }) {
   if (!img.moment) return null
   return (
-    <section className="relative isolate h-[60svh] min-h-80 overflow-hidden">
-      <Photo img={img.moment} alt="Una alumna en plancha sobre el reformer" sizes="100vw" />
+    <section className="momento__foto relative isolate h-[60svh] min-h-80 overflow-hidden" data-rev>
+      <Photo
+        img={img.moment}
+        alt="Una alumna en plancha sobre el reformer"
+        sizes="100vw"
+        className="momento__img"
+      />
     </section>
   )
 }
@@ -425,15 +471,16 @@ export function Packages({ packages }: { packages: PackageView[] }) {
   return (
     <section id="paquetes" className="bg-white py-20">
       <div className="mx-auto max-w-6xl px-4">
-        <Eyebrow>Paquetes</Eyebrow>
-        <h2 className={`${h2} mt-3`}>Elige el plan que te sirva</h2>
+        <SectionHead eyebrow="Paquetes">Elige el plan que te sirva</SectionHead>
         <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {packages.map((p) => {
+          {packages.map((p, i) => {
             const featured = best?.id === p.id
             return (
               <li
                 key={p.id}
-                className={`relative flex flex-col rounded-2xl border p-6 ${featured ? 'border-ink bg-brand text-white' : 'border-ink/10 bg-paper'}`}
+                data-rev
+                style={step(i)}
+                className={`tarjeta relative flex flex-col rounded-2xl border p-6 ${featured ? 'border-ink bg-brand text-white' : 'border-ink/10 bg-paper'}`}
               >
                 {featured && (
                   <span className="absolute -top-3 left-6 rounded-full bg-accent px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-ink">
@@ -471,11 +518,10 @@ export function Faq({ landing }: { landing: LandingContent }) {
   return (
     <section id="preguntas" className="bg-paper py-20">
       <div className="mx-auto max-w-3xl px-4">
-        <Eyebrow>Preguntas frecuentes</Eyebrow>
-        <h2 className={`${h2} mt-3`}>Antes de venir</h2>
+        <SectionHead eyebrow="Preguntas frecuentes">Antes de venir</SectionHead>
         <div className="mt-8 divide-y divide-ink/15 border-y border-ink/15">
-          {landing.faq.map((f) => (
-            <details key={f.question} className="group py-1">
+          {landing.faq.map((f, i) => (
+            <details key={f.question} className="group py-1" data-rev style={step(i)}>
               <summary className="flex min-h-14 cursor-pointer items-center justify-between gap-4 font-bold">
                 {f.question}
                 <span
@@ -513,9 +559,8 @@ export function Contact({
   return (
     <section id="contacto" className="bg-white py-20">
       <div className="mx-auto max-w-6xl px-4">
-        <Eyebrow>Contacto</Eyebrow>
-        <h2 className={`${h2} mt-3`}>Ven a conocernos</h2>
-        <dl className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+        <SectionHead eyebrow="Contacto">Ven a conocernos</SectionHead>
+        <dl className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4" data-rev>
           <div>
             <dt className="text-xs font-bold uppercase tracking-wider text-ink/65">Dónde</dt>
             <dd className="mt-2">

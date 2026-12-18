@@ -15,6 +15,7 @@ import {
   Pillars,
   Schedule,
 } from '@/components/landing'
+import { Reveal } from '@/components/motion'
 import { container, currentActor } from '@/lib/server'
 import { weekDays } from '@/lib/week'
 import { whatsappLink } from '@/lib/whatsapp'
@@ -45,6 +46,7 @@ export default async function Home() {
 
   return (
     <>
+      <Reveal />
       <Hero name={config.name} landing={landing} img={images} facts={facts} />
       <Schedule
         days={days}
