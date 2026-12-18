@@ -1,6 +1,7 @@
 'use server'
 
 import {
+  adjustCredits,
   cancelBooking,
   cancelSession,
   completeRegistration,
@@ -391,4 +392,33 @@ export async function createSessionAction(form: FormData): Promise<void> {
     })
     return { ok: 'session-created' }
   })
+}
+
+// ─────────────────────────── clientes ───────────────────────────
+
+export async function adjustCreditsAction(form: FormData): Promise<void> {
+  const c = await container()
+  const customerId = text(form, 'customerId')
+  let target: string
+  try {
+    const actor = await currentActor()
+    if (!actor) throw new DomainError('AUTH_UNAUTHENTICATED', 'Ingresa')
+    const amount = Number(text(form, 'amount'))
+    const sign = text(form, 'direction') === 'remove' ? -1 : 1
+    await adjustCredits(
+      { sql: c.sql, clock: c.clock },
+      {
+        actor,
+        customerId,
+        delta: sign * amount,
+        reason: text(form, 'reason'),
+        validityDays: text(form, 'validityDays') === '' ? undefined : Number(text(form, 'validityDays')),
+        idempotencyKey: text(form, 'idempotencyKey'),
+      },
+    )
+    target = `/admin/clientes/${encodeURIComponent(customerId)}${q({ ok: 'adjusted' })}`
+  } catch (e) {
+    target = `/admin/clientes/${encodeURIComponent(customerId)}${q({ e: codeOf(e) })}`
+  }
+  redirect(target)
 }
