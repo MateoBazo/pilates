@@ -1,0 +1,12 @@
+{
+  "name": "@pilates/api",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@pilates/db": "workspace:*",
+    "@pilates/domain": "workspace:*"
+  }
+}

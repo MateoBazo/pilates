@@ -10,7 +10,8 @@ const etapas = [
   ['lint', 'pnpm', ['lint']],
   ['unit', 'pnpm', ['test:unit']],
   ['integración', 'pnpm', ['test:integration']],
-  // Pendientes por fase: concurrencia (fase 1), configs de estudios (fase 2), build y e2e (fase 3+)
+  ['concurrencia', 'pnpm', ['test:concurrency']],
+  // Pendientes por fase: configs de estudios (fase 2), build y e2e (fase 3+)
 ]
 
 for (const [nombre, cmd, args] of etapas) {
