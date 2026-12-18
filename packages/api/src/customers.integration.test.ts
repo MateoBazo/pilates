@@ -2,7 +2,7 @@ import { loadLedger } from '@pilates/db'
 import { seedCustomer, seedPurchase, startTestDatabase, type TestDatabase } from '@pilates/db/testing'
 import { balance, DomainError, fixedClock } from '@pilates/domain'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { adjustCredits, getCreditStatement, searchCustomers } from './customers'
+import { adjustCredits, getCreditStatement, getCustomerName, searchCustomers } from './customers'
 import { actorFor, adminActor, coachActor, frontDeskActor } from './test-actors'
 
 let db: TestDatabase
@@ -215,5 +215,21 @@ describe('getCreditStatement', () => {
     await adjust(c, -2)
     expect((await getCreditStatement(deps(), frontDeskActor, c)).lots).toEqual([])
     expect(await code(getCreditStatement(deps(), frontDeskActor, 'x'))).toBe('CUSTOMER_NOT_FOUND')
+  })
+})
+
+describe('getCustomerName', () => {
+  it('el cliente ve su propio nombre; el equipo el de cualquiera; un cliente NO el de otro', async () => {
+    const a = await seedCustomer(db.sql, 'Valeria Quispe')
+    const b = await seedCustomer(db.sql, 'Otra Persona')
+    expect(await getCustomerName(deps(), actorFor(a), a)).toBe('Valeria Quispe')
+    expect(await getCustomerName(deps(), frontDeskActor, a)).toBe('Valeria Quispe')
+    expect(await code(getCustomerName(deps(), actorFor(a), b))).toBe('FORBIDDEN')
+    expect(await code(getCustomerName(deps(), coachActor, a))).toBe('FORBIDDEN')
+  })
+
+  it('cliente inexistente o id inválido: null', async () => {
+    expect(await getCustomerName(deps(), frontDeskActor, '00000000-0000-4000-8000-000000000000')).toBeNull()
+    expect(await getCustomerName(deps(), frontDeskActor, 'no-uuid')).toBeNull()
   })
 })

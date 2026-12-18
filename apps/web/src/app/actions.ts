@@ -168,7 +168,7 @@ export async function reserveAction(form: FormData): Promise<void> {
   try {
     const actor = await requireActor(c.auth, await token())
     if (!actor.customerId) throw new DomainError('FORBIDDEN', 'Solo los clientes reservan desde aquí')
-    await reserveSeat(
+    const made = await reserveSeat(
       { sql: c.sql, clock: c.clock },
       {
         actor,
@@ -179,7 +179,7 @@ export async function reserveAction(form: FormData): Promise<void> {
         maxAdvanceBookingDays: c.studio.config.policies.maxAdvanceBookingDays,
       },
     )
-    target = `/mis-reservas${q({ ok: 'reserved' })}`
+    target = `/mis-reservas${q({ ok: 'reserved', b: made.bookingId })}`
   } catch (e) {
     if (e instanceof DomainError && e.code === 'AUTH_UNAUTHENTICATED') redirect('/ingresar')
     target = `/clases/${encodeURIComponent(sessionId)}${q({ e: codeOf(e) })}`

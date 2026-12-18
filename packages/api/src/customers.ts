@@ -6,6 +6,7 @@ import {
   type Lot,
   lots,
   planConsume,
+  requireAccess,
   requirePermission,
 } from '@pilates/domain'
 
@@ -185,4 +186,16 @@ export async function adjustCredits(
     await tx`update idempotency_key set result = ${tx.json({ delta: input.delta })} where key = ${dbKey}`
     return { replayed: false }
   })
+}
+
+/** Nombre del cliente. Él mismo (para armar mensajes a su nombre) o el equipo con `credits:view:any`. */
+export async function getCustomerName(
+  deps: Pick<CustomerDeps, 'sql'>,
+  actor: Actor,
+  customerId: string,
+): Promise<string | null> {
+  requireAccess(actor, 'credits:view', customerId)
+  if (!UUID.test(customerId)) return null
+  const [c] = await deps.sql<{ full_name: string }[]>`select full_name from customer where id = ${customerId}`
+  return c?.full_name ?? null
 }
