@@ -74,7 +74,7 @@ Un solo lenguaje para web, API y lógica permite compartir tipos y validaciones 
 | UI | **Tailwind CSS + shadcn/ui (Radix)** | Accesible por defecto; themable por estudio con variables CSS. |
 | Base de datos | **PostgreSQL** | Constraints parciales/de exclusión, transacciones fuertes, rangos de tiempo. Mejor opción para reservas. |
 | Acceso a datos / migraciones | **postgres.js** + **migraciones SQL escritas a mano** (versionadas en `packages/db/migrations`). Drizzle se evaluará cuando las consultas del panel justifiquen tipado de esquema (ADR-0002). | Los constraints parciales, triggers y exclusiones no se expresan en un ORM; el SQL es la fuente de verdad. |
-| Autenticación | **Propia y mínima** (OTP por email + sesiones opacas, ADR-0003); Better Auth queda como alternativa si crece la necesidad | Sin contraseñas; probada con Postgres real. Reemplaza los "PIN" del prototipo. |
+| Autenticación | **Propia, sin servicios externos de identidad** (decisión firme; OTP + sesiones opacas, ADR-0003) | Sin contraseñas; probada con Postgres real. Reemplaza los "PIN" del prototipo. |
 | Pagos | Interfaz **`PaymentProvider`** con adaptadores (§9.1) | Sin Stripe; Bolivia usa QR, transferencias, efectivo y pasarelas locales. |
 | Mensajería | **WhatsApp Cloud API** (principal) + email (Resend) tras interfaz `Notifier` | WhatsApp es el canal dominante del cliente final en Bolivia. |
 | Jobs en segundo plano | **pg-boss** (cola sobre el mismo Postgres) | Una pieza menos que operar por instalación. |

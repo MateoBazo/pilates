@@ -1,6 +1,6 @@
 # ADR-0003 — Autenticación propia: OTP por email + sesiones opacas
 
-- **Estado:** aceptado (revisable)
+- **Estado:** aceptado — **decisión firme del equipo: la autenticación es propia, sin servicios externos de autenticación**
 - **Fecha:** 2026-12-18
 
 ## Contexto
@@ -17,7 +17,7 @@ Implementar el mínimo necesario en `packages/api` + `packages/db`, detrás de i
 - El primer owner se crea con `pnpm studio:owner` y solo una vez por instalación.
 
 ## Alternativas
-- **Better Auth**: descartado por ahora (ver contexto). Si se prefiere, se puede adoptar más adelante reemplazando `auth.ts` sin tocar el dominio ni los permisos.
+- **Better Auth y otros servicios de identidad (Auth0, Clerk, Firebase Auth…)**: descartados por decisión del equipo; la identidad y las sesiones viven en la base de cada estudio.
 - **Contraseñas**: más superficie de ataque (hash, recuperación, filtraciones) sin ventaja para este público.
 
 ## Consecuencias
