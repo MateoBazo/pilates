@@ -4,11 +4,14 @@ import {
   cancelBooking,
   cancelSession,
   completeRegistration,
+  createSession,
+  createTemplate,
   findCustomerByEmail,
   type LoginResult,
   login,
   logout,
   markAttendance,
+  materializeSessions,
   type PaymentMethod,
   paymentMethods,
   recordManualPayment,
@@ -17,9 +20,11 @@ import {
   requireActor,
   reserveSeat,
   resetPassword,
+  retireTemplate,
+  setTemplateActiveStatus,
   voidPayment,
 } from '@pilates/api'
-import { DomainError } from '@pilates/domain'
+import { addDays, DomainError, localDateOf, localInstant } from '@pilates/domain'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { sessionCookie, sessionCookieName } from '@/lib/cookie'
@@ -303,4 +308,87 @@ export async function markAttendanceAction(form: FormData): Promise<void> {
     target = `/admin/clases/${encodeURIComponent(sessionId)}${q({ e: codeOf(e) })}`
   }
   redirect(target)
+}
+
+// ─────────────────────────── horarios y clases (class:manage) ───────────────────────────
+
+/** Ejecuta una acción del equipo y vuelve a /admin/horarios con el resultado (solo códigos y números en la URL). */
+async function scheduleAction(
+  run: (ctx: {
+    c: Awaited<ReturnType<typeof container>>
+    actor: NonNullable<Awaited<ReturnType<typeof currentActor>>>
+  }) => Promise<Record<string, string>>,
+): Promise<void> {
+  const c = await container()
+  let target: string
+  try {
+    const actor = await currentActor()
+    if (!actor) throw new DomainError('AUTH_UNAUTHENTICATED', 'Ingresa')
+    target = `/admin/horarios${q(await run({ c, actor }))}`
+  } catch (e) {
+    if (!(e instanceof DomainError)) logError('horarios', e)
+    target = `/admin/horarios${q({ e: codeOf(e) })}`
+  }
+  redirect(target)
+}
+
+const knownClassType = (c: Awaited<ReturnType<typeof container>>, id: string) =>
+  c.studio.config.classTypes.some((t) => t.id === id)
+
+export async function createTemplateAction(form: FormData): Promise<void> {
+  await scheduleAction(async ({ c, actor }) => {
+    const classTypeId = text(form, 'classTypeId')
+    if (!knownClassType(c, classTypeId))
+      throw new DomainError('SCHEDULE_INVALID', 'Tipo de clase desconocido')
+    await createTemplate({ sql: c.sql }, actor, {
+      title: text(form, 'title'),
+      classTypeId,
+      weekday: Number(text(form, 'weekday')),
+      startTime: text(form, 'startTime'),
+      durationMinutes: Number(text(form, 'durationMinutes')),
+    })
+    return { ok: 'template-created' }
+  })
+}
+
+export async function retireTemplateAction(form: FormData): Promise<void> {
+  await scheduleAction(async ({ c, actor }) => {
+    const r = await retireTemplate({ sql: c.sql, clock: c.clock }, actor, text(form, 'templateId'))
+    return { ok: 'template-retired', n: String(r.cancelledSessions), k: String(r.keptWithBookings) }
+  })
+}
+
+export async function reactivateTemplateAction(form: FormData): Promise<void> {
+  await scheduleAction(async ({ c, actor }) => {
+    await setTemplateActiveStatus({ sql: c.sql }, actor, text(form, 'templateId'), true)
+    return { ok: 'template-reactivated' }
+  })
+}
+
+/** Genera las clases de los horarios activos para las próximas 4 semanas (repetirlo no duplica nada). */
+export async function generateClassesAction(): Promise<void> {
+  await scheduleAction(async ({ c, actor }) => {
+    const from = localDateOf(c.clock.now(), c.studio.config.timezone)
+    const r = await materializeSessions({ sql: c.sql, clock: c.clock }, actor, {
+      timezone: c.studio.config.timezone,
+      fromDate: from,
+      toDate: addDays(from, 27),
+    })
+    return { ok: 'generated', n: String(r.created) }
+  })
+}
+
+export async function createSessionAction(form: FormData): Promise<void> {
+  await scheduleAction(async ({ c, actor }) => {
+    const classTypeId = text(form, 'classTypeId')
+    if (!knownClassType(c, classTypeId))
+      throw new DomainError('SCHEDULE_INVALID', 'Tipo de clase desconocido')
+    await createSession({ sql: c.sql, clock: c.clock }, actor, {
+      title: text(form, 'title'),
+      classTypeId,
+      startsAt: localInstant(text(form, 'date'), text(form, 'startTime'), c.studio.config.timezone),
+      durationMinutes: Number(text(form, 'durationMinutes')),
+    })
+    return { ok: 'session-created' }
+  })
 }

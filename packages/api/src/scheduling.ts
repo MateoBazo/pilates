@@ -84,7 +84,7 @@ export async function createTemplate(
     )
   } catch (e) {
     if ((e as { code?: string }).code === '23505')
-      throw invalid('Ya existe un horario igual para ese tipo de clase')
+      throw new DomainError('SCHEDULE_DUPLICATE', 'Ya existe un horario igual para ese tipo de clase')
     throw e
   }
   return { templateId }
@@ -99,6 +99,51 @@ export async function setTemplateActiveStatus(
   requirePermission(actor, 'class:manage')
   const found = await deps.sql.begin((tx) => setTemplateActive(tx, templateId, active))
   if (!found) throw invalid('Horario no encontrado')
+}
+
+export interface RetireTemplateResult {
+  /** Clases futuras sin reservas que se cancelaron. */
+  cancelledSessions: number
+  /** Clases futuras que ya tienen reservas: se conservan (cancélalas una a una para devolver créditos). */
+  keptWithBookings: number
+}
+
+/**
+ * Retira un horario semanal: deja de generar clases y cancela las clases FUTURAS que todavía nadie reservó.
+ * Las que ya tienen reservas no se tocan en silencio: se informa cuántas quedan para que el equipo decida
+ * (cancelar la clase devuelve los créditos). Para cambiar la hora de un horario: retirarlo y crear uno nuevo.
+ */
+export async function retireTemplate(
+  deps: SchedulingDeps,
+  actor: Actor,
+  templateId: string,
+): Promise<RetireTemplateResult> {
+  requirePermission(actor, 'class:manage')
+  const found = await deps.sql.begin((tx) => setTemplateActive(tx, templateId, false))
+  if (!found) throw invalid('Horario no encontrado')
+  const now = deps.clock.now()
+  const future = await deps.sql<{ id: string; bookings: string }[]>`
+    select s.id, (select count(*) from booking b where b.session_id = s.id
+                  and b.status in ('held', 'confirmed', 'attended', 'no_show'))::text as bookings
+    from class_session s
+    where s.template_id = ${templateId} and s.status = 'scheduled' and s.starts_at > ${now}
+    order by s.starts_at`
+  let cancelledSessions = 0
+  let keptWithBookings = 0
+  for (const s of future) {
+    if (Number(s.bookings) > 0) {
+      keptWithBookings++
+      continue
+    }
+    try {
+      // Si alguien reserva justo ahora, cancelSession la cancela y le devuelve el crédito: nunca queda mal.
+      await cancelSession(deps, actor, { sessionId: s.id, reason: 'Horario retirado' })
+      cancelledSessions++
+    } catch (e) {
+      if (!(e instanceof DomainError && e.code === 'SESSION_CANCELLED')) throw e
+    }
+  }
+  return { cancelledSessions, keptWithBookings }
 }
 
 export async function getTemplates(

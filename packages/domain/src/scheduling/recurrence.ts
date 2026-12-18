@@ -61,6 +61,25 @@ export function localDateOf(instant: Date, timezone: string): string {
     .toString()
 }
 
+/** Día de la semana ISO (1 = lunes … 7 = domingo) de una fecha local "YYYY-MM-DD". */
+export function weekdayOf(date: string): number {
+  return parseDate(date).dayOfWeek
+}
+
+/**
+ * Instante UTC de una fecha y hora LOCALES del estudio (para una clase suelta). Misma regla que los horarios
+ * semanales: un "hueco" de cambio de hora se corre hacia adelante; una hora ambigua usa la primera pasada.
+ */
+export function localInstant(date: string, time: string, timezone: string): Date {
+  if (!timeRe.test(time)) throw invalid('La hora debe ser HH:MM (24 h)')
+  assertValidTimezone(timezone)
+  const zoned = parseDate(date).toZonedDateTime({
+    timeZone: timezone,
+    plainTime: Temporal.PlainTime.from(time),
+  })
+  return new Date(zoned.epochMilliseconds)
+}
+
 export function addDays(date: string, days: number): string {
   return parseDate(date).add({ days }).toString()
 }
