@@ -43,6 +43,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 Panel
               </Link>
             )}
+            {actor && can(actor.role, 'report:view') && (
+              <Link href="/admin/reportes" className={link}>
+                Reportes
+              </Link>
+            )}
             {actor && can(actor.role, 'customer:manage') && (
               <Link href="/admin/clientes" className={link}>
                 Clientes

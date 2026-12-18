@@ -31,7 +31,8 @@ El buzón donde "llegan" los códigos: **http://localhost:8025**
 8. **Cobros** (entra como owner → «Cobros»): busca `cliente@pilatesbo.local`, cobra un paquete (elige efectivo, transferencia o QR) y mira que los créditos suban. Luego anula ese pago con un motivo: los créditos vuelven a bajar. Si el cliente ya usó un crédito de ese paquete, no deja anular.
 9. **Horarios** (owner → «Horarios»): crea un horario semanal, toca «Generar clases» y mira que aparezcan en `/clases`; reserva una con un cliente y luego retira el horario: las clases sin reservas se cancelan y la que tiene tu reserva sigue en pie (te avisa cuántas). Prueba también una clase suelta.
 10. **Clientes** («Clientes»): busca a `cliente@pilatesbo.local` por nombre o correo y abre su ficha: créditos, lotes con vencimiento, reservas, pagos y movimientos. Como owner, usa «Ajustar créditos a mano»: da 2 con un motivo y quita 1; prueba quitar más de los que hay. Recepción ve la ficha pero no el ajuste.
-11. Sin sesión, `/mis-reservas` y `/admin` te mandan a ingresar. Un cliente no puede abrir `/admin`.
+11. **Reportes** (owner → «Reportes»): mira ingresos por método, créditos vendidos, ocupación y asistencia del mes; cambia el rango o usa «Últimos 7 días». Cobra un paquete y anula otro: el anulado no suma a los ingresos y aparece como «pagos anulados». Recepción y coach no ven esta pantalla.
+12. Sin sesión, `/mis-reservas` y `/admin` te mandan a ingresar. Un cliente no puede abrir `/admin`.
 
 ## Comandos útiles
 | Comando | Qué hace |
@@ -39,7 +40,7 @@ El buzón donde "llegan" los códigos: **http://localhost:8025**
 | `pnpm local:seed` | repetible: no duplica nada; agrega las clases nuevas del calendario |
 | `pnpm local:down` / `pnpm local:up` | apaga / enciende (los datos se conservan) |
 | `pnpm local:reset` | apaga y **borra** todos los datos locales |
-| `pnpm test:e2e` | las pruebas de navegador (32 casos) contra tu entorno local |
+| `pnpm test:e2e` | las pruebas de navegador (36 casos) contra tu entorno local |
 | `pnpm verify` | todo el control de calidad (necesita Docker abierto) |
 
 ## Lo que todavía NO existe
