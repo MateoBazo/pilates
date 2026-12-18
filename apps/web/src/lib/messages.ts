@@ -16,6 +16,8 @@ const messages: Record<DomainErrorCode, string> = {
   LEDGER_INVALID_ENTRY: 'No se pudo registrar la operación. Intenta de nuevo.',
   IDEMPOTENCY_KEY_REUSED: 'Esta operación ya se había enviado. Revisa tus reservas.',
   POLICY_INVALID: 'La configuración del estudio no es válida. Avísale a recepción.',
+  SCHEDULE_DUPLICATE:
+    'Ya existe un horario igual (mismo tipo de clase, día y hora). Si lo retiraste, reactívalo.',
   SCHEDULE_INVALID: 'Los datos del horario no son válidos.',
   SESSION_CANCELLED: 'Esta clase fue cancelada.',
   BOOKING_TOO_FAR: 'Todavía no se puede reservar una clase tan lejana.',

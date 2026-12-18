@@ -78,7 +78,7 @@ describe('horarios recurrentes', () => {
   it('crea un horario y no deja duplicarlo', async () => {
     const t = { ...monday, classTypeId: 'dup-type' }
     await createTemplate(deps(), adminActor, t)
-    await expect(createTemplate(deps(), adminActor, t)).rejects.toMatchObject({ code: 'SCHEDULE_INVALID' })
+    await expect(createTemplate(deps(), adminActor, t)).rejects.toMatchObject({ code: 'SCHEDULE_DUPLICATE' })
   })
 
   it.each([

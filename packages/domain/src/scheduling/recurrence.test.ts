@@ -1,6 +1,14 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { addDays, assertValidSlot, assertValidTimezone, localDateOf, occurrencesBetween } from './recurrence'
+import {
+  addDays,
+  assertValidSlot,
+  assertValidTimezone,
+  localDateOf,
+  localInstant,
+  occurrencesBetween,
+  weekdayOf,
+} from './recurrence'
 
 const LA_PAZ = 'America/La_Paz' // UTC−4, sin horario de verano
 const NY = 'America/New_York' // con DST: caso de prueba para no atar el código a una sola zona
@@ -205,5 +213,56 @@ describe('occurrencesBetween: propiedades', () => {
       ),
       { numRuns: 200 },
     )
+  })
+})
+
+describe('localInstant / weekdayOf (clases sueltas)', () => {
+  it('Bolivia: 2026-03-10 07:00 local = 11:00 UTC', () => {
+    expect(iso(localInstant('2026-03-10', '07:00', LA_PAZ))).toBe('2026-03-10T11:00:00.000Z')
+  })
+
+  it('weekdayOf: 2026-03-09 es lunes (1) y 2026-03-15 domingo (7)', () => {
+    expect(weekdayOf('2026-03-09')).toBe(1)
+    expect(weekdayOf('2026-03-15')).toBe(7)
+  })
+
+  it('DST (Nueva York): hueco corre hacia adelante y hora ambigua usa la primera pasada', () => {
+    expect(iso(localInstant('2026-03-08', '02:30', NY))).toBe('2026-03-08T07:30:00.000Z') // 03:30 EDT
+    expect(iso(localInstant('2026-11-01', '01:30', NY))).toBe('2026-11-01T05:30:00.000Z') // 1.ª pasada (EDT)
+  })
+
+  it('coincide con occurrencesBetween para el mismo día y hora (cualquier zona/fecha)', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 1500 }),
+        fc.integer({ min: 0, max: 23 }),
+        fc.integer({ min: 0, max: 59 }),
+        fc.constantFrom(LA_PAZ, NY, 'Europe/Madrid'),
+        (offset, h, m, tz) => {
+          const date = addDays('2025-01-01', offset)
+          const time = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+          const [occ] = occurrencesBetween(
+            { weekday: weekdayOf(date), startTime: time, durationMinutes: 50 },
+            tz,
+            date,
+            date,
+          )
+          expect(iso(localInstant(date, time, tz))).toBe(iso((occ as { startsAt: Date }).startsAt))
+        },
+      ),
+    )
+  })
+
+  it.each([
+    ['2026-02-30', '07:00'],
+    ['2026-13-01', '07:00'],
+    ['hoy', '07:00'],
+    ['2026-03-10', '25:00'],
+    ['2026-03-10', '7:00'],
+  ])('rechaza %s %s', (d, t) => {
+    expect(() => localInstant(d, t, LA_PAZ)).toThrow()
+  })
+  it('rechaza zona inválida', () => {
+    expect(() => localInstant('2026-03-10', '07:00', 'Marte/Olimpo')).toThrow()
   })
 })
