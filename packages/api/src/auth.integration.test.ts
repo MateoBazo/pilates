@@ -6,7 +6,8 @@ import {
   type TestDatabase,
 } from '@pilates/db/testing'
 import { fixedClock } from '@pilates/domain'
-import { memoryNotifier } from '@pilates/notifications'
+import { memoryNotifier, type Notifier, smtpNotifier } from '@pilates/notifications'
+import { startTestSmtp } from '@pilates/notifications/testing'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   type AuthDeps,
@@ -540,5 +541,86 @@ describe('permisos en las reservas (E2E #8)', () => {
         resourceId: s.r1,
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  })
+})
+
+describe('envío real del código por SMTP (E2E #1 con correo de verdad)', () => {
+  it('registro → el correo llega por SMTP → el código del correo inicia sesión', async () => {
+    const smtp = await startTestSmtp({ user: 'reservas@pilatesbo.bo', pass: 'clave-segura' })
+    try {
+      const notifier = smtpNotifier(
+        {
+          host: '127.0.0.1',
+          port: smtp.port,
+          security: 'starttls',
+          user: 'reservas@pilatesbo.bo',
+          pass: 'clave-segura',
+          from: 'PilatesBO <reservas@pilatesbo.bo>',
+          tls: { rejectUnauthorized: false },
+        },
+        { studioName: 'PilatesBO', otpTtlMinutes: 10 },
+      )
+      const deps: AuthDeps = { sql: db.sql, clock: fixedClock(T0), notifier, secret: SECRET }
+      const e = email()
+      await registerCustomer(deps, reg(e))
+
+      expect(smtp.messages).toHaveLength(1)
+      const mail = smtp.messages[0]
+      expect(mail?.to).toMatchObject({ text: e })
+      // El cliente lee el código del correo, no de un atajo de prueba
+      const otp = /\b(\d{6})\b/.exec(mail?.text ?? '')?.[1]
+      expect(otp).toBeDefined()
+      expect(mail?.subject).toContain(otp as string)
+
+      const login = await verifyLoginCode(deps, e, otp as string)
+      expect(login.actor.role).toBe('customer')
+    } finally {
+      await smtp.stop()
+    }
+  })
+
+  it('un email que no existe no recibe correo (y el servidor no se entera)', async () => {
+    const smtp = await startTestSmtp({ user: 'u', pass: 'p' })
+    try {
+      const notifier = smtpNotifier(
+        {
+          host: '127.0.0.1',
+          port: smtp.port,
+          security: 'starttls',
+          user: 'u',
+          pass: 'p',
+          from: 'a@b.co',
+          tls: { rejectUnauthorized: false },
+        },
+        { studioName: 'X', otpTtlMinutes: 10 },
+      )
+      await requestLoginCode({ sql: db.sql, clock: fixedClock(T0), notifier, secret: SECRET }, email())
+      expect(smtp.messages).toHaveLength(0)
+    } finally {
+      await smtp.stop()
+    }
+  })
+
+  it('si el correo está caído, el usuario NO ve el error (no se filtra qué emails existen) pero el operador sí', async () => {
+    const e = email()
+    const errors: unknown[] = []
+    const broken: Notifier = {
+      async sendOtp() {
+        throw new Error('SMTP caído')
+      },
+    }
+    const deps: AuthDeps = {
+      sql: db.sql,
+      clock: fixedClock(T0),
+      notifier: broken,
+      secret: SECRET,
+      onNotifyError: (x) => errors.push(x),
+    }
+    // Mismo resultado para un email con cuenta que para uno sin cuenta
+    await registerCustomer({ ...deps, notifier: memoryNotifier() }, reg(e))
+    await expect(requestLoginCode(deps, e)).resolves.toEqual({ status: 'code_sent' })
+    await expect(requestLoginCode(deps, email())).resolves.toEqual({ status: 'code_sent' })
+    expect(errors).toHaveLength(1) // solo falló el envío real (el email existente)
+    expect((errors[0] as Error).message).toBe('SMTP caído')
   })
 })
