@@ -25,3 +25,12 @@ Implementar el mínimo necesario en `packages/api` + `packages/db`, detrás de i
 - (−) Auth propia exige disciplina: revisar con `/security-review` antes del piloto y cuando se agregue la capa HTTP (cookies, CSRF, cabeceras).
 - (−) Falta el proveedor de email real (decisión C); hoy hay `consoleNotifier` (se niega en producción) y `memoryNotifier` (tests).
 - Pendiente para la capa web: cookie `httpOnly` + `Secure` + `SameSite=Lax`, protección CSRF y rate limiting por IP (el límite actual es por email).
+
+## Entrega del código: SMTP propio (decisión C, resuelta)
+El código viaja por **correo SMTP propio** (el del dominio del estudio o uno nuestro), sin servicios de terceros de identidad ni de envío transaccional. Adaptador `smtpNotifier` (nodemailer) tras la interfaz `Notifier`:
+- **Cifrado obligatorio**: `starttls` (587) EXIGE subir a TLS antes de autenticar; `tls` (465) es implícito; `none` solo en desarrollo y se rechaza en producción. Nunca se envían credenciales sin cifrar.
+- Configuración solo por variables de entorno (`.env.example`); validada al arrancar. Sin `SMTP_HOST` en producción la app **no arranca** (mejor que dejar a todos sin poder entrar).
+- Destinatario validado (una sola dirección, sin saltos de línea) contra inyección de cabeceras; el asunto y el HTML escapan el nombre del estudio.
+- El correo no lleva enlaces: no hay nada que clicar ni suplantar.
+- Si el envío falla, el usuario **no ve el error** (mostrarlo revelaría qué emails existen cuando el correo está caído); el operador lo recibe por `onNotifyError`. El cliente puede volver a pedir el código.
+- **Operación**: para que no caiga en spam, el dominio del remitente necesita SPF, DKIM y DMARC (se verifica en el alta del estudio; ver runbook de correo, pendiente).

@@ -46,6 +46,11 @@ export interface AuthDeps {
   secret: string
   policy?: AuthPolicy
   newId?: () => string
+  /**
+   * Se llama si el envío del código falla. El usuario NO ve el error (hacerlo revelaría qué emails
+   * existen cuando el correo está caído); el operador sí debe verlo: conéctalo al log de errores.
+   */
+  onNotifyError?: (error: unknown) => void
 }
 
 const policyOf = (d: AuthDeps) => d.policy ?? defaultAuthPolicy
@@ -107,7 +112,13 @@ export async function requestLoginCode(deps: AuthDeps, rawEmail: string): Promis
   })
 
   // Se envía fuera de la transacción: si el proveedor falla, el usuario simplemente vuelve a pedirlo.
-  if (toSend !== null) await deps.notifier.sendOtp(email, toSend)
+  if (toSend !== null) {
+    try {
+      await deps.notifier.sendOtp(email, toSend)
+    } catch (error) {
+      deps.onNotifyError?.(error)
+    }
+  }
   return { status: 'code_sent' }
 }
 

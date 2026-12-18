@@ -76,7 +76,7 @@ Un solo lenguaje para web, API y lógica permite compartir tipos y validaciones 
 | Acceso a datos / migraciones | **postgres.js** + **migraciones SQL escritas a mano** (versionadas en `packages/db/migrations`). Drizzle se evaluará cuando las consultas del panel justifiquen tipado de esquema (ADR-0002). | Los constraints parciales, triggers y exclusiones no se expresan en un ORM; el SQL es la fuente de verdad. |
 | Autenticación | **Propia, sin servicios externos de identidad** (decisión firme; OTP + sesiones opacas, ADR-0003) | Sin contraseñas; probada con Postgres real. Reemplaza los "PIN" del prototipo. |
 | Pagos | Interfaz **`PaymentProvider`** con adaptadores (§9.1) | Sin Stripe; Bolivia usa QR, transferencias, efectivo y pasarelas locales. |
-| Mensajería | **WhatsApp Cloud API** (principal) + email (Resend) tras interfaz `Notifier` | WhatsApp es el canal dominante del cliente final en Bolivia. |
+| Mensajería | **Email por SMTP propio** (nodemailer, tras la interfaz `Notifier`, ADR-0003); WhatsApp automático queda post-MVP | Sin servicios de terceros; el código de acceso llega por el correo del estudio. |
 | Jobs en segundo plano | **pg-boss** (cola sobre el mismo Postgres) | Una pieza menos que operar por instalación. |
 | Validación | **Zod** | Un esquema = tipo + validación. |
 | Fechas | **Temporal API** (`temporal-polyfill`) o `date-fns-tz` | Cero aritmética manual de fechas. |
@@ -503,7 +503,7 @@ Reglas del loop:
 |---|---|---|
 | A | **Horarios, paquetes, precios, política de cancelación, coaches y marca de PilatesBO.** | Arrancar con datos de ejemplo; reunión de relevamiento antes del piloto. **No bloquea** las fases 0–5. |
 | B | **Proveedor de hosting** (sin definir). | Decidir antes del piloto (fase 9). Hasta entonces, desarrollo local con Docker. |
-| C | **Email transaccional/OTP** (sin definir). | Decidir antes de la fase 3 (auth). Mientras tanto, la interfaz `Notifier` con un adaptador de consola/desarrollo. |
+| C | ~~Email transaccional/OTP~~ → **resuelto: SMTP propio** (ADR-0003). Falta tener el servidor/cuenta SMTP del primer estudio y configurar SPF/DKIM/DMARC. | Se necesita antes del piloto, no para desarrollar. |
 | D | **Facturación SIAT**: ¿está el estudio obligado y qué sistema usa hoy? | Verificar con su contador; post-MVP. |
 | E | **Pasarela QR Simple**: contactar a Libélula/bancos para requisitos y costos. | En paralelo al MVP; no bloquea. |
 | F | **Precio del pago único, duración de la garantía y precio del plan de mantenimiento opcional** (§4.7). | Definir y firmar el alcance (§1.1) antes de empezar a construir para el cliente. |

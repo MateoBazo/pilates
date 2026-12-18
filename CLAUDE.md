@@ -19,6 +19,8 @@ Estudios: `pnpm studio:new|check|setup|owner` (ver STANDARDS §4.4). Cada estudi
 
 Estado: Fases 0–3 completas (dominio de reservas, configuración por estudio, autenticación OTP + roles y permisos). Siguiente: Fase 4, `apps/web` (Next.js) con el flujo de reserva.
 
+Correo: SMTP propio (`createNotifier(env, branding)`), variables en `.env.example`; en producción sin SMTP la app no arranca.
+
 Seguridad: toda operación recibe un `actor` y verifica permisos (`requireAccess`/`requirePermission`) ANTES de tocar datos. Auth: ADR-0003. Los tests se tipan también (`tsc -p tsconfig.tests.json`).
 
 Regla de locks: **cliente → reserva** (ADR-0002). Migraciones: SQL a mano en `packages/db/migrations`.
