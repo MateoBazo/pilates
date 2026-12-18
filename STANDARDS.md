@@ -384,7 +384,7 @@ Decisión de diseño: la emisión de facturas va detrás de una interfaz `Invoic
 2. Ver horarios → elegir camilla → usar crédito o pagar → reserva confirmada → aviso por WhatsApp/email.
 3. Cancelar a tiempo (devuelve crédito) y cancelar tarde (consume).
 4. Dos clientes eligen la misma camilla a la vez → uno recibe aviso claro.
-5. Compra de paquete: pago manual pendiente → confirmación por recepción → créditos acreditados; y pago rechazado/reembolsado.
+5. Compra de paquete: recepción cobra (efectivo/transferencia/QR) → créditos acreditados; anulación por admin/owner (ADR-0004). Pendiente: pago rechazado/reembolsado.
 6. Lista de espera: se libera cupo → se notifica y asigna según regla.
 7. Admin: crear clase recurrente, ver asistentes, marcar asistencia, ajustar créditos con motivo.
 8. Permisos: un `coach`/`customer` no accede a pantallas o acciones de admin.
