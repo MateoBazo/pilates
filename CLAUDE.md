@@ -11,4 +11,8 @@ Reglas clave:
 - No inventar columnas ni APIs de proveedores: verificar contra el esquema y la documentación real.
 - Textos de usuario en español (i18n); código en inglés.
 
-Estado: fase 0 (fundaciones) pendiente; aún no hay código.
+Comandos (necesitan Docker en marcha para la integración):
+- `pnpm verify` — typecheck → lint → unit (cobertura ≥95 % en domain) → integración (Postgres real).
+- `pnpm format` — Biome con autocorrección.
+
+Estado: Fase 0 completada (monorepo, CI, verify, Postgres con Testcontainers). Siguiente: Fase 1, núcleo de dominio (`domain/booking`, ledger, constraints).
