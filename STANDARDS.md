@@ -73,7 +73,7 @@ Un solo lenguaje para web, API y lógica permite compartir tipos y validaciones 
 | Web (cliente + admin) | **Next.js (App Router) + React 19** | SSR/SEO para la web pública, Server Actions, un solo despliegue. |
 | UI | **Tailwind CSS + shadcn/ui (Radix)** | Accesible por defecto; themable por estudio con variables CSS. |
 | Base de datos | **PostgreSQL** | Constraints parciales/de exclusión, transacciones fuertes, rangos de tiempo. Mejor opción para reservas. |
-| ORM / migraciones | **Drizzle ORM** + migraciones SQL versionadas | Tipado fuerte y SQL a la vista. |
+| Acceso a datos / migraciones | **postgres.js** + **migraciones SQL escritas a mano** (versionadas en `packages/db/migrations`). Drizzle se evaluará cuando las consultas del panel justifiquen tipado de esquema (ADR-0002). | Los constraints parciales, triggers y exclusiones no se expresan en un ORM; el SQL es la fuente de verdad. |
 | Autenticación | **Better Auth** (teléfono/email + código OTP, sesiones por cookie httpOnly) | Sin lock-in. Reemplaza los "PIN" del prototipo. |
 | Pagos | Interfaz **`PaymentProvider`** con adaptadores (§9.1) | Sin Stripe; Bolivia usa QR, transferencias, efectivo y pasarelas locales. |
 | Mensajería | **WhatsApp Cloud API** (principal) + email (Resend) tras interfaz `Notifier` | WhatsApp es el canal dominante del cliente final en Bolivia. |
@@ -217,7 +217,7 @@ Parte crítica. Cualquier cambio aquí exige tests de concurrencia y revisión e
 ### 5.2 Prevención de doble reserva (obligatoria, en la base de datos)
 
 - Una camilla en una clase solo puede tener **una reserva activa**:
-  `UNIQUE (session_id, resource_id) WHERE status IN ('held','confirmed')` (índice parcial).
+  `UNIQUE (session_id, resource_id) WHERE status IN ('held','confirmed','attended','no_show')` (índice parcial; solo `cancelled` y `expired` liberan el lugar). El predicado se verifica con un test contra `seatOccupyingStatuses` del dominio.
 - Un cliente no puede tener **dos reservas activas en la misma clase**: constraint análoga `(session_id, customer_id)`.
 - Si el modelo evoluciona a rangos de tiempo, se usa **exclusion constraint GiST** con `tstzrange` + `btree_gist`.
 - El código captura errores por **SQLSTATE** (`23505`, `23P01`), **nunca** por el texto, y los traduce a errores de dominio.
@@ -249,6 +249,10 @@ Las transiciones válidas viven **solo** en `packages/domain/booking`. Cualquier
 
 - Toda operación que crea reservas o pagos acepta una **clave de idempotencia**; repetirla devuelve el mismo resultado.
 - Los eventos de pasarelas/bancos se registran con `provider_event_id` único: reentregas no acreditan dos veces.
+
+### 5.6.1 Orden de locks (aprendido en Fase 1)
+
+Toda operación que toque créditos de un cliente **bloquea primero la fila del cliente** (`SELECT … FOR UPDATE`) y recién después reclama claves de idempotencia, inserta reservas o escribe en el ledger. Hacerlo al revés provoca *deadlocks* (`40P01`) entre peticiones del mismo cliente: lo detectó el test de concurrencia. Orden fijo: **cliente → reserva**.
 
 ### 5.7 Políticas configurables por estudio
 

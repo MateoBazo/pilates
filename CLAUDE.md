@@ -12,7 +12,9 @@ Reglas clave:
 - Textos de usuario en español (i18n); código en inglés.
 
 Comandos (necesitan Docker en marcha para la integración):
-- `pnpm verify` — typecheck → lint → unit (cobertura ≥95 % en domain) → integración (Postgres real).
+- `pnpm verify` — typecheck → lint → unit (cobertura ≥95 % en domain) → integración (Postgres real) → concurrencia.
 - `pnpm format` — Biome con autocorrección.
 
-Estado: Fase 0 completada (monorepo, CI, verify, Postgres con Testcontainers). Siguiente: Fase 1, núcleo de dominio (`domain/booking`, ledger, constraints).
+Estado: Fases 0 y 1 completas (dominio de reservas, ledger FIFO, constraints, casos de uso `reserveSeat`/`cancelBooking`, tests de concurrencia). Siguiente: Fase 2, configuración por estudio (`studios/<slug>`).
+
+Regla de locks: **cliente → reserva** (ADR-0002). Migraciones: SQL a mano en `packages/db/migrations`.
