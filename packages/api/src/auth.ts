@@ -2,21 +2,27 @@ import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 
 import {
   bumpChallengeAttempts,
   consumeChallenge,
+  countAttemptsByEmail,
+  countAttemptsByIp,
   countChallengesSince,
   countUsersWithRole,
   findSessionByTokenHash,
   findUserByEmail,
   findUserById,
   insertChallenge,
-  insertCustomerWithConsent,
   insertSession,
   insertUser,
+  insertVerifiedCustomerUser,
   lockEmail,
   lockLatestChallenge,
+  markEmailVerified,
+  recordAttempt,
   revokeSessionByTokenHash,
   revokeUserSessions,
   type Sql,
   setUserActive,
+  takePendingRegistration,
+  upsertPendingRegistration,
 } from '@pilates/db'
 import {
   type Actor,
@@ -27,16 +33,21 @@ import {
   challengeState,
   DomainError,
   defaultAuthPolicy,
+  failureWindowStart,
+  isEmailFailureBudgetSpent,
+  isIpFailureBudgetSpent,
+  isIpRateLimited,
   isRateLimited,
   isSessionActive,
   isValidEmail,
+  isWellFormedCode,
   normalizeEmail,
   type Role,
   rateWindowStart,
   requirePermission,
   sessionExpiry,
 } from '@pilates/domain'
-import type { Notifier } from '@pilates/notifications'
+import type { Notifier, OtpContext } from '@pilates/notifications'
 
 export interface AuthDeps {
   sql: Sql
@@ -46,6 +57,8 @@ export interface AuthDeps {
   secret: string
   policy?: AuthPolicy
   newId?: () => string
+  /** Generador de códigos. Por defecto: aleatorio criptográfico con ceros a la izquierda. Solo se cambia en tests. */
+  generateCode?: () => string
   /**
    * Se llama si el envío del código falla. El usuario NO ve el error (hacerlo revelaría qué emails
    * existen cuando el correo está caído); el operador sí debe verlo: conéctalo al log de errores.
@@ -53,11 +66,17 @@ export interface AuthDeps {
   onNotifyError?: (error: unknown) => void
 }
 
+/** Datos del cliente HTTP que la capa web pasa para los límites por IP. Opcional (CLI, tests). */
+export interface ClientInfo {
+  ip?: string | undefined
+}
+
 const policyOf = (d: AuthDeps) => d.policy ?? defaultAuthPolicy
 const idOf = (d: Pick<AuthDeps, 'newId'>) => d.newId ?? (() => crypto.randomUUID())
 const invalidInput = (msg: string) => new DomainError('AUTH_INVALID_INPUT', msg)
 /** Mensaje deliberadamente genérico: no revela si el email existe ni por qué falló el código. */
 const badCode = () => new DomainError('AUTH_INVALID_CODE', 'Código incorrecto o vencido')
+const rateLimited = () => new DomainError('AUTH_RATE_LIMITED', 'Demasiados intentos. Espera unos minutos')
 
 function assertSecret(secret: string): void {
   if (secret.length < 32) throw new Error('AUTH_SECRET debe tener al menos 32 caracteres')
@@ -76,53 +95,94 @@ function safeEqualHex(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y)
 }
 
-// ───────────────────────────── pedir código ─────────────────────────────
+function normalizeIp(ip: string | undefined): string | null {
+  const v = ip?.trim()
+  return v && v.length <= 45 ? v : null
+}
+
+function defaultCode(policy: AuthPolicy): string {
+  return String(randomInt(0, 10 ** policy.otpDigits)).padStart(policy.otpDigits, '0')
+}
+
+type Tx = Parameters<Parameters<Sql['begin']>[1]>[0]
+
+/**
+ * Emite un código nuevo (con sus límites) dentro de una transacción ya con el email bloqueado.
+ * Devuelve el código en claro SOLO para enviarlo; en la base queda su HMAC.
+ */
+async function issueChallenge(
+  tx: Tx,
+  deps: AuthDeps,
+  email: string,
+  purpose: 'login' | 'register',
+  ip: string | null,
+): Promise<{ code: string; expiresAt: Date }> {
+  const now = deps.clock.now()
+  const policy = policyOf(deps)
+  if (
+    ip &&
+    isIpRateLimited(await countAttemptsByIp(tx, 'request', ip, rateWindowStart(now, policy)), policy)
+  ) {
+    throw rateLimited()
+  }
+  if (isRateLimited(await countChallengesSince(tx, email, rateWindowStart(now, policy)), policy)) {
+    throw rateLimited()
+  }
+  await recordAttempt(tx, { kind: 'request', email, ip, at: now })
+
+  const id = idOf(deps)()
+  const code = (deps.generateCode ?? (() => defaultCode(policy)))()
+  const expiresAt = challengeExpiry(now, policy)
+  await insertChallenge(tx, {
+    id,
+    email,
+    codeHash: hashCode(deps.secret, id, code),
+    expiresAt,
+    createdAt: now,
+    purpose,
+  })
+  return { code, expiresAt }
+}
+
+/** Envía fuera de la transacción: si el proveedor falla, el usuario vuelve a pedirlo y el operador lo ve. */
+async function deliver(deps: AuthDeps, to: string, code: string, context: OtpContext): Promise<void> {
+  try {
+    await deps.notifier.sendOtp(to, code, context)
+  } catch (error) {
+    deps.onNotifyError?.(error)
+  }
+}
+
+// ───────────────────────────── pedir código de ingreso ─────────────────────────────
 
 export interface CodeRequestResult {
   status: 'code_sent'
 }
 
 /**
- * Pide un código de acceso. NO revela si el email existe: responde igual en ambos casos y el
- * límite de pedidos se aplica por email aunque no exista usuario.
+ * Pide un código de ingreso para una cuenta existente. NO revela si el email existe: responde igual
+ * en ambos casos y los límites se aplican por email e IP aunque no exista usuario.
  */
-export async function requestLoginCode(deps: AuthDeps, rawEmail: string): Promise<CodeRequestResult> {
+export async function requestLoginCode(
+  deps: AuthDeps,
+  rawEmail: string,
+  client: ClientInfo = {},
+): Promise<CodeRequestResult> {
   assertSecret(deps.secret)
   const email = normalizeEmail(rawEmail)
   if (!isValidEmail(email)) throw invalidInput('Email inválido')
-  const now = deps.clock.now()
-  const policy = policyOf(deps)
 
   const toSend = await deps.sql.begin(async (tx) => {
     await lockEmail(tx, email)
-    if (isRateLimited(await countChallengesSince(tx, email, rateWindowStart(now, policy)), policy)) {
-      throw new DomainError('AUTH_RATE_LIMITED', 'Demasiados intentos. Espera unos minutos')
-    }
-    const id = idOf(deps)()
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
-    await insertChallenge(tx, {
-      id,
-      email,
-      codeHash: hashCode(deps.secret, id, code),
-      expiresAt: challengeExpiry(now, policy),
-      createdAt: now,
-    })
+    const { code } = await issueChallenge(tx, deps, email, 'login', normalizeIp(client.ip))
     const user = await findUserByEmail(tx, email)
     return user?.active ? code : null
   })
-
-  // Se envía fuera de la transacción: si el proveedor falla, el usuario simplemente vuelve a pedirlo.
-  if (toSend !== null) {
-    try {
-      await deps.notifier.sendOtp(email, toSend)
-    } catch (error) {
-      deps.onNotifyError?.(error)
-    }
-  }
+  if (toSend !== null) await deliver(deps, email, toSend, { purpose: 'login' })
   return { status: 'code_sent' }
 }
 
-// ───────────────────────────── registro de clientes ─────────────────────────────
+// ───────────────────────────── registro con verificación de correo ─────────────────────────────
 
 export interface RegisterCustomerInput {
   email: string
@@ -135,12 +195,17 @@ export interface RegisterCustomerInput {
 const phoneRe = /^\+?\d{7,15}$/
 
 /**
- * Registra un cliente y le envía su primer código. Si el email ya tiene cuenta NO crea otra:
- * se limita a enviar un código de acceso (respuesta idéntica, sin filtrar qué emails existen).
+ * Inicia el registro. **No crea ninguna cuenta**: guarda los datos como registro pendiente y envía un
+ * código al correo. La cuenta nace solo cuando quien tiene ese correo ingresa el código
+ * (`verifyLoginCode`), así nadie puede registrar el email de otra persona con datos falsos.
+ *
+ * Si el email ya tiene cuenta, no se crea nada y se envía un código de ingreso (respuesta idéntica,
+ * sin filtrar qué emails existen). Un nuevo intento sobre el mismo email reemplaza al anterior.
  */
 export async function registerCustomer(
   deps: AuthDeps,
   input: RegisterCustomerInput,
+  client: ClientInfo = {},
 ): Promise<CodeRequestResult> {
   assertSecret(deps.secret)
   const email = normalizeEmail(input.email)
@@ -154,15 +219,20 @@ export async function registerCustomer(
   }
 
   const now = deps.clock.now()
-  const newId = idOf(deps)
-  await deps.sql.begin(async (tx) => {
+  const ip = normalizeIp(client.ip)
+  const toSend = await deps.sql.begin(async (tx): Promise<{ code: string; context: OtpContext } | null> => {
     await lockEmail(tx, email)
-    if (await findUserByEmail(tx, email)) return
-    const customerId = newId()
-    await insertCustomerWithConsent(tx, { id: customerId, fullName, phone, email, consentAt: now })
-    await insertUser(tx, { id: newId(), email, fullName, role: 'customer', customerId })
+    const existing = await findUserByEmail(tx, email)
+    if (existing) {
+      const { code } = await issueChallenge(tx, deps, email, 'login', ip)
+      return existing.active ? { code, context: { purpose: 'login' } } : null
+    }
+    const { code, expiresAt } = await issueChallenge(tx, deps, email, 'register', ip)
+    await upsertPendingRegistration(tx, { email, fullName, phone, consentAt: now, expiresAt, createdAt: now })
+    return { code, context: { purpose: 'register', fullName } }
   })
-  return requestLoginCode(deps, email)
+  if (toSend) await deliver(deps, email, toSend.code, toSend.context)
+  return { status: 'code_sent' }
 }
 
 // ───────────────────────────── verificar código → sesión ─────────────────────────────
@@ -176,32 +246,83 @@ export interface LoginResult {
 
 type Verification = { kind: 'ok'; result: LoginResult } | { kind: 'bad' } | { kind: 'locked' }
 
-export async function verifyLoginCode(deps: AuthDeps, rawEmail: string, code: string): Promise<LoginResult> {
+/**
+ * Canjea un código. Sirve para ingresar y para completar un registro (si el código era de registro,
+ * aquí recién se crea la cuenta, ya con el correo verificado, y se abre la sesión).
+ *
+ * Defensas contra obtener el código por fuerza bruta:
+ * 1. 8 dígitos, vigencia 10 min, un solo uso, 5 intentos por código.
+ * 2. Presupuesto ACUMULADO de fallos por email (10/hora): pedir códigos nuevos no reinicia los intentos.
+ * 3. Presupuesto de fallos por IP (20/hora): frena a quien prueba contra muchos emails.
+ * 4. Con el presupuesto agotado ni siquiera se evalúa el código (el atacante no obtiene señal alguna).
+ */
+export async function verifyLoginCode(
+  deps: AuthDeps,
+  rawEmail: string,
+  code: string,
+  client: ClientInfo = {},
+): Promise<LoginResult> {
   assertSecret(deps.secret)
   const email = normalizeEmail(rawEmail)
   const now = deps.clock.now()
   const policy = policyOf(deps)
+  const ip = normalizeIp(client.ip)
 
-  // Los intentos fallidos deben PERSISTIR: por eso la transacción no lanza, devuelve el veredicto.
+  // Los fallos deben PERSISTIR: por eso la transacción no lanza, devuelve el veredicto.
   const outcome = await deps.sql.begin(async (tx): Promise<Verification> => {
     await lockEmail(tx, email)
-    const challenge = await lockLatestChallenge(tx, email)
-    if (!challenge) return { kind: 'bad' }
+    const since = failureWindowStart(now)
 
-    const state = challengeState(challenge, now, policy)
-    if (state === 'locked') return { kind: 'locked' }
-    if (state !== 'usable') return { kind: 'bad' }
+    if (isEmailFailureBudgetSpent(await countAttemptsByEmail(tx, 'verify_fail', email, since), policy)) {
+      return { kind: 'locked' }
+    }
+    if (ip && isIpFailureBudgetSpent(await countAttemptsByIp(tx, 'verify_fail', ip, since), policy)) {
+      return { kind: 'locked' }
+    }
 
-    const matches =
-      /^\d{6}$/.test(code) && safeEqualHex(hashCode(deps.secret, challenge.id, code), challenge.codeHash)
-    if (!matches) {
-      await bumpChallengeAttempts(tx, challenge.id)
+    const fail = async (): Promise<Verification> => {
+      await recordAttempt(tx, { kind: 'verify_fail', email, ip, at: now })
       return { kind: 'bad' }
     }
 
+    const challenge = await lockLatestChallenge(tx, email)
+    if (!challenge) return fail()
+
+    const state = challengeState(challenge, now, policy)
+    if (state === 'locked') return { kind: 'locked' }
+    if (state !== 'usable') return fail()
+
+    const matches =
+      isWellFormedCode(code, policy) &&
+      safeEqualHex(hashCode(deps.secret, challenge.id, code), challenge.codeHash)
+    if (!matches) {
+      await bumpChallengeAttempts(tx, challenge.id)
+      return fail()
+    }
+
     await consumeChallenge(tx, challenge.id, now)
-    const user = await findUserByEmail(tx, email)
-    if (!user?.active) return { kind: 'bad' }
+
+    let user = await findUserByEmail(tx, email)
+    if (challenge.purpose === 'register' && !user) {
+      // El correo quedó probado: recién ahora nace la cuenta, con los datos del registro pendiente.
+      const pending = await takePendingRegistration(tx, email)
+      if (!pending || now.getTime() >= pending.expiresAt.getTime()) return fail()
+      const newId = idOf(deps)
+      const customerId = newId()
+      const userId = newId()
+      await insertVerifiedCustomerUser(tx, {
+        customerId,
+        userId,
+        email,
+        fullName: pending.fullName,
+        phone: pending.phone,
+        consentAt: pending.consentAt,
+        verifiedAt: now,
+      })
+      user = { id: userId, email, fullName: pending.fullName, role: 'customer', customerId, active: true }
+    }
+    if (!user?.active) return fail()
+    await markEmailVerified(tx, user.id, now)
 
     const token = randomBytes(32).toString('base64url')
     const expiresAt = sessionExpiry(now, policy)
@@ -224,7 +345,7 @@ export async function verifyLoginCode(deps: AuthDeps, rawEmail: string, code: st
 
   if (outcome.kind === 'ok') return outcome.result
   if (outcome.kind === 'locked') {
-    throw new DomainError('AUTH_CODE_LOCKED', 'Demasiados intentos. Pide un código nuevo')
+    throw new DomainError('AUTH_CODE_LOCKED', 'Demasiados intentos. Espera un rato o pide un código nuevo')
   }
   throw badCode()
 }

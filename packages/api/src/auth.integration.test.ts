@@ -118,20 +118,30 @@ describe('registro e ingreso de clientes (E2E #1)', () => {
     const c = ctx()
     const e = email()
     await registerCustomer(c.deps, reg(e))
+    await verifyLoginCode(c.deps, e, await code(c, e)) // la cuenta nace al verificar el correo
+    c.clock.advance(1000)
     expect(await registerCustomer(c.deps, { ...reg(e), fullName: 'Otra Persona' })).toEqual({
       status: 'code_sent',
     })
     expect(await count('app_user', `email = '${e}'`)).toBe(1)
     expect(await count('customer', `email = '${e}'`)).toBe(1)
+    expect(await count('pending_registration', `email = '${e}'`)).toBe(0)
     expect(c.notifier.sent).toHaveLength(2)
+    expect(c.notifier.sent[1]?.context).toEqual({ purpose: 'login' }) // código de ingreso, no de registro
+    const [row] = await db.sql`select full_name from app_user where email = ${e}`
+    expect(row?.full_name).toBe('Ana Pérez') // los datos del segundo intento NO pisan la cuenta
   })
 })
 
 describe('códigos de acceso', () => {
+  /** Cuenta ya creada (correo verificado con su primer código) y un código de INGRESO nuevo pendiente. */
   async function registered() {
     const c = ctx()
     const e = email()
     await registerCustomer(c.deps, reg(e))
+    await verifyLoginCode(c.deps, e, await code(c, e))
+    c.clock.advance(1000)
+    await requestLoginCode(c.deps, e)
     return { c, e, otp: await code(c, e) }
   }
 
@@ -143,17 +153,24 @@ describe('códigos de acceso', () => {
 
   it('un código incorrecto falla con mensaje genérico y no abre sesión', async () => {
     const { c, e, otp } = await registered()
-    const wrong = otp === '000000' ? '111111' : '000000'
-    await expect(verifyLoginCode(c.deps, e, wrong)).rejects.toMatchObject({ code: 'AUTH_INVALID_CODE' })
-    expect(await count('session')).toBe(await count('session')) // sin sesiones nuevas para este usuario
+    const wrong = otp === '00000000' ? '11111111' : '00000000'
     const [u] = await db.sql`select id from app_user where email = ${e}`
-    expect(await count('session', `user_id = '${u?.id}'`)).toBe(0)
+    const before = await count('session', `user_id = '${u?.id}'`) // la sesión del registro
+    await expect(verifyLoginCode(c.deps, e, wrong)).rejects.toMatchObject({ code: 'AUTH_INVALID_CODE' })
+    expect(await count('session', `user_id = '${u?.id}'`)).toBe(before) // sin sesiones nuevas
   })
 
-  it('un código mal formado (no son 6 dígitos) se rechaza', async () => {
-    const { c, e } = await registered()
-    for (const bad of ['', 'abcdef', '12345', '1234567', '12 456']) {
-      await expect(verifyLoginCode(c.deps, e, bad)).rejects.toMatchObject({ code: 'AUTH_INVALID_CODE' })
+  it('un código mal formado (no son 8 dígitos) se rechaza y también cuenta como intento fallido', async () => {
+    // Cada código mal formado consume un intento: se reparten en dos cuentas para no llegar al bloqueo (5).
+    const groups = [
+      ['', 'abcdefgh', '123456', '1234567'],
+      ['123456789', '1234 5678', '１２３４５６７８'],
+    ]
+    for (const group of groups) {
+      const { c, e } = await registered()
+      for (const bad of group) {
+        await expect(verifyLoginCode(c.deps, e, bad)).rejects.toMatchObject({ code: 'AUTH_INVALID_CODE' })
+      }
     }
   })
 
@@ -177,7 +194,7 @@ describe('códigos de acceso', () => {
 
   it('tras 5 intentos fallidos se bloquea, incluso con el código correcto; uno nuevo lo desbloquea', async () => {
     const { c, e, otp } = await registered()
-    const wrong = otp === '000000' ? '111111' : '000000'
+    const wrong = otp === '00000000' ? '11111111' : '00000000'
     for (let i = 0; i < 5; i++) {
       await expect(verifyLoginCode(c.deps, e, wrong)).rejects.toMatchObject({ code: 'AUTH_INVALID_CODE' })
     }
@@ -227,6 +244,266 @@ describe('códigos de acceso', () => {
     const { c, e, otp } = await registered()
     await db.sql`update app_user set active = false where email = ${e}`
     await expect(verifyLoginCode(c.deps, e, otp)).rejects.toMatchObject({ code: 'AUTH_INVALID_CODE' })
+  })
+})
+
+describe('verificación del correo al registrarse', () => {
+  it('registrarse NO crea la cuenta: solo guarda un registro pendiente y envía el código de verificación', async () => {
+    const c = ctx()
+    const e = email()
+    await registerCustomer(c.deps, reg(e))
+    expect(await count('app_user', `email = '${e}'`)).toBe(0)
+    expect(await count('customer', `email = '${e}'`)).toBe(0)
+    expect(await count('pending_registration', `email = '${e}'`)).toBe(1)
+    expect(c.notifier.sent).toHaveLength(1)
+    expect(c.notifier.sent[0]?.context).toEqual({ purpose: 'register', fullName: 'Ana Pérez' })
+  })
+
+  it('con un código incorrecto no nace ninguna cuenta ni sesión', async () => {
+    const c = ctx()
+    const e = email()
+    await registerCustomer(c.deps, reg(e))
+    const otp = await code(c, e)
+    await expect(
+      verifyLoginCode(c.deps, e, otp === '12345678' ? '87654321' : '12345678'),
+    ).rejects.toMatchObject({
+      code: 'AUTH_INVALID_CODE',
+    })
+    expect(await count('app_user', `email = '${e}'`)).toBe(0)
+    expect(await count('customer', `email = '${e}'`)).toBe(0)
+  })
+
+  it('con el código correcto nace la cuenta con el correo verificado, el consentimiento y la sesión abierta', async () => {
+    const c = ctx()
+    const e = email()
+    await registerCustomer(c.deps, reg(e))
+    const login = await verifyLoginCode(c.deps, e, await code(c, e))
+    expect(login.actor.role).toBe('customer')
+    const [u] = await db.sql`select email_verified_at, customer_id from app_user where email = ${e}`
+    expect(u?.email_verified_at).toEqual(T0)
+    const [cu] = await db.sql`select consent_at, full_name from customer where id = ${u?.customer_id}`
+    expect(cu?.consent_at).toEqual(T0)
+    expect(cu?.full_name).toBe('Ana Pérez')
+    expect(await count('pending_registration', `email = '${e}'`)).toBe(0)
+    expect(await authenticate(c.deps, login.token)).toEqual(login.actor)
+  })
+
+  it('el código de registro es de un solo uso: repetirlo no crea una segunda cuenta ni sesión', async () => {
+    const c = ctx()
+    const e = email()
+    await registerCustomer(c.deps, reg(e))
+    const otp = await code(c, e)
+    await verifyLoginCode(c.deps, e, otp)
+    await expect(verifyLoginCode(c.deps, e, otp)).rejects.toMatchObject({ code: 'AUTH_INVALID_CODE' })
+    expect(await count('app_user', `email = '${e}'`)).toBe(1)
+  })
+
+  it('vence a los 10 minutos: no nace la cuenta y se puede volver a registrar', async () => {
+    const c = ctx()
+    const e = email()
+    await registerCustomer(c.deps, reg(e))
+    const old = await code(c, e)
+    c.clock.advance(10 * 60_000)
+    await expect(verifyLoginCode(c.deps, e, old)).rejects.toMatchObject({ code: 'AUTH_INVALID_CODE' })
+    expect(await count('app_user', `email = '${e}'`)).toBe(0)
+    await registerCustomer(c.deps, reg(e))
+    await expect(verifyLoginCode(c.deps, e, await code(c, e))).resolves.toBeTruthy()
+  })
+
+  it('SUPLANTACIÓN: quien registra el correo de otra persona con datos falsos no deja nada guardado', async () => {
+    const c = ctx()
+    const victima = email()
+    // El atacante usa el correo de la víctima con datos inventados. No recibe el código (le llega a la víctima).
+    await registerCustomer(c.deps, {
+      email: victima,
+      fullName: 'Mallory Falsa',
+      phone: '+59160000000',
+      consent: true,
+    })
+    const codigoAtacante = await code(c, victima)
+    expect(await count('app_user', `email = '${victima}'`)).toBe(0)
+
+    // La víctima se registra de verdad: su intento reemplaza al del atacante.
+    c.clock.advance(1000)
+    await registerCustomer(c.deps, {
+      email: victima,
+      fullName: 'Valeria Real',
+      phone: '+59170000000',
+      consent: true,
+    })
+    const codigoVictima = await code(c, victima)
+
+    // El código del atacante ya no sirve
+    if (codigoAtacante !== codigoVictima) {
+      await expect(verifyLoginCode(c.deps, victima, codigoAtacante)).rejects.toMatchObject({
+        code: 'AUTH_INVALID_CODE',
+      })
+    }
+    await verifyLoginCode(c.deps, victima, codigoVictima)
+    const [cu] = await db.sql`select full_name, phone from customer where email = ${victima}`
+    expect(cu).toMatchObject({ full_name: 'Valeria Real', phone: '+59170000000' })
+  })
+
+  it('el correo de registro dice A NOMBRE DE QUIÉN se crea la cuenta (para que el dueño del correo lo reconozca)', async () => {
+    const c = ctx()
+    const e = email()
+    await registerCustomer(c.deps, { ...reg(e), fullName: 'Valeria Real' })
+    expect(c.notifier.sent[0]?.context.fullName).toBe('Valeria Real')
+  })
+
+  it('un código de INGRESO no sirve para crear cuentas: pedirlo para un email con registro pendiente no la crea', async () => {
+    const c = ctx()
+    const e = email()
+    await registerCustomer(c.deps, reg(e))
+    const registerCode = await code(c, e)
+    c.clock.advance(1000)
+    await requestLoginCode(c.deps, e) // no hay cuenta → no se envía nada, pero es el código más reciente
+    await expect(verifyLoginCode(c.deps, e, registerCode)).rejects.toMatchObject({
+      code: 'AUTH_INVALID_CODE',
+    })
+    expect(await count('app_user', `email = '${e}'`)).toBe(0)
+  })
+
+  it('una cuenta del equipo queda verificada en su primer ingreso', async () => {
+    const c = ctx()
+    const e = email()
+    const userId = crypto.randomUUID()
+    await db.sql`insert into app_user (id, email, full_name, role) values (${userId}, ${e}, 'Coach', 'coach')`
+    const [before] = await db.sql`select email_verified_at from app_user where id = ${userId}`
+    expect(before?.email_verified_at).toBeNull()
+    await requestLoginCode(c.deps, e)
+    await verifyLoginCode(c.deps, e, await code(c, e))
+    const [after] = await db.sql`select email_verified_at from app_user where id = ${userId}`
+    expect(after?.email_verified_at).toEqual(T0)
+  })
+})
+
+describe('el código es difícil de obtener', () => {
+  it('son de 8 dígitos, aleatorios y distintos entre sí', async () => {
+    const c = ctx()
+    const codes = new Set<string>()
+    for (let i = 0; i < 120; i++) {
+      const e = email()
+      await registerCustomer(c.deps, reg(e))
+      const otp = await code(c, e)
+      expect(otp).toMatch(/^\d{8}$/)
+      codes.add(otp)
+    }
+    expect(codes.size).toBeGreaterThan(115) // colisiones posibles pero rarísimas (1 en 100 millones por par)
+    // Sin patrón obvio: no son consecutivos ni repetidos
+    const sorted = [...codes].map(Number).sort((a, b) => a - b)
+    const gaps = sorted.slice(1).map((v, i) => v - (sorted[i] as number))
+    expect(Math.min(...gaps)).toBeGreaterThan(1)
+  })
+
+  it('los ceros a la izquierda se conservan (no se pierden por tratarlo como número)', async () => {
+    const c = ctx()
+    const e = email()
+    await registerCustomer({ ...c.deps, generateCode: () => '00000042' }, reg(e))
+    expect(await code(c, e)).toBe('00000042')
+    await expect(verifyLoginCode(c.deps, e, '42')).rejects.toMatchObject({ code: 'AUTH_INVALID_CODE' })
+    await expect(verifyLoginCode(c.deps, e, '00000042')).resolves.toBeTruthy()
+  })
+
+  /** Cuenta ya creada, sin códigos pendientes. */
+  async function account() {
+    const c = ctx()
+    const e = email()
+    await registerCustomer(c.deps, reg(e))
+    await verifyLoginCode(c.deps, e, await code(c, e))
+    c.clock.advance(1000)
+    return { c, e }
+  }
+  const wrongCode = (otp: string) => (otp === '00000000' ? '11111111' : '00000000')
+
+  it('PEDIR UN CÓDIGO NUEVO NO REINICIA LOS INTENTOS: 10 fallos por hora por email, sumando todos sus códigos', async () => {
+    const { c, e } = await account()
+    for (let round = 0; round < 2; round++) {
+      await requestLoginCode(c.deps, e)
+      const bad = wrongCode(await code(c, e))
+      for (let i = 0; i < 5; i++) {
+        await expect(verifyLoginCode(c.deps, e, bad)).rejects.toMatchObject({ code: 'AUTH_INVALID_CODE' })
+      }
+      c.clock.advance(1000)
+    }
+    // 10 fallos acumulados: el siguiente código, aunque sea el CORRECTO, ni se evalúa
+    await requestLoginCode(c.deps, e)
+    const good = await code(c, e)
+    await expect(verifyLoginCode(c.deps, e, good)).rejects.toMatchObject({ code: 'AUTH_CODE_LOCKED' })
+    const [ch] =
+      await db.sql`select attempts, consumed_at from otp_challenge where email = ${e} order by seq desc limit 1`
+    expect(ch?.attempts).toBe(0) // no se evaluó
+    expect(ch?.consumed_at).toBeNull() // no se consumió
+
+    // Pasada la hora, el dueño legítimo vuelve a entrar con un código nuevo
+    c.clock.advance(60 * 60_000)
+    await requestLoginCode(c.deps, e)
+    await expect(verifyLoginCode(c.deps, e, await code(c, e))).resolves.toBeTruthy()
+  })
+
+  it('con el presupuesto agotado el atacante no recibe ninguna señal: acierte o no, el error es el mismo', async () => {
+    const { c, e } = await account()
+    for (let round = 0; round < 2; round++) {
+      await requestLoginCode(c.deps, e)
+      const bad = wrongCode(await code(c, e))
+      for (let i = 0; i < 5; i++) await verifyLoginCode(c.deps, e, bad).catch(() => {})
+      c.clock.advance(1000)
+    }
+    await requestLoginCode(c.deps, e)
+    const good = await code(c, e)
+    const a = await verifyLoginCode(c.deps, e, good).catch((x: unknown) => x)
+    const b = await verifyLoginCode(c.deps, e, wrongCode(good)).catch((x: unknown) => x)
+    expect((a as Error).message).toBe((b as Error).message)
+    expect(a).toMatchObject({ code: 'AUTH_CODE_LOCKED' })
+    expect(b).toMatchObject({ code: 'AUTH_CODE_LOCKED' })
+  })
+
+  it('LÍMITE POR IP: quien falla 20 veces contra distintos emails queda bloqueado, otra IP no', async () => {
+    const attacker = '203.0.113.7'
+    const accounts = []
+    for (let i = 0; i < 5; i++) accounts.push(await account())
+    for (const { c, e } of accounts) {
+      await requestLoginCode(c.deps, e)
+      const bad = wrongCode(await code(c, e))
+      for (let i = 0; i < 4; i++) {
+        await expect(verifyLoginCode(c.deps, e, bad, { ip: attacker })).rejects.toMatchObject({
+          code: 'AUTH_INVALID_CODE',
+        })
+      }
+    }
+    // 20 fallos desde la misma IP. Una víctima NUEVA con su código válido:
+    const victim = await account()
+    await requestLoginCode(victim.c.deps, victim.e)
+    const goodCode = await code(victim.c, victim.e)
+    await expect(verifyLoginCode(victim.c.deps, victim.e, goodCode, { ip: attacker })).rejects.toMatchObject({
+      code: 'AUTH_CODE_LOCKED',
+    })
+    // …pero el dueño legítimo, desde otra IP, entra sin problema
+    await expect(
+      verifyLoginCode(victim.c.deps, victim.e, goodCode, { ip: '198.51.100.9' }),
+    ).resolves.toBeTruthy()
+  })
+
+  it('LÍMITE POR IP de pedidos: 20 códigos por ventana desde la misma IP, aunque sean emails distintos', async () => {
+    const c = ctx()
+    const ip = '203.0.113.50'
+    for (let i = 0; i < 20; i++) await requestLoginCode(c.deps, email(), { ip })
+    await expect(requestLoginCode(c.deps, email(), { ip })).rejects.toMatchObject({
+      code: 'AUTH_RATE_LIMITED',
+    })
+    await expect(registerCustomer(c.deps, reg(email()), { ip })).rejects.toMatchObject({
+      code: 'AUTH_RATE_LIMITED',
+    })
+    // Otra IP no se ve afectada; y pasada la ventana, la misma IP vuelve a poder
+    await expect(requestLoginCode(c.deps, email(), { ip: '203.0.113.51' })).resolves.toBeTruthy()
+    c.clock.advance(15 * 60_000 + 1000)
+    await expect(requestLoginCode(c.deps, email(), { ip })).resolves.toBeTruthy()
+  })
+
+  it('una IP inválida o gigante se ignora sin romper nada', async () => {
+    const c = ctx()
+    await expect(requestLoginCode(c.deps, email(), { ip: 'x'.repeat(500) })).resolves.toBeTruthy()
+    await expect(requestLoginCode(c.deps, email(), { ip: '   ' })).resolves.toBeTruthy()
   })
 })
 
@@ -568,9 +845,11 @@ describe('envío real del código por SMTP (E2E #1 con correo de verdad)', () =>
       const mail = smtp.messages[0]
       expect(mail?.to).toMatchObject({ text: e })
       // El cliente lee el código del correo, no de un atajo de prueba
-      const otp = /\b(\d{6})\b/.exec(mail?.text ?? '')?.[1]
+      const otp = /\b(\d{8})\b/.exec(mail?.text ?? '')?.[1]
       expect(otp).toBeDefined()
       expect(mail?.subject).toContain(otp as string)
+      expect(mail?.subject).toContain('verificar tu correo') // correo de REGISTRO, no de ingreso
+      expect(mail?.text).toContain('a nombre de Ana Pérez')
 
       const login = await verifyLoginCode(deps, e, otp as string)
       expect(login.actor.role).toBe('customer')
@@ -617,7 +896,13 @@ describe('envío real del código por SMTP (E2E #1 con correo de verdad)', () =>
       onNotifyError: (x) => errors.push(x),
     }
     // Mismo resultado para un email con cuenta que para uno sin cuenta
-    await registerCustomer({ ...deps, notifier: memoryNotifier() }, reg(e))
+    const good: AuthDeps = { ...deps, notifier: memoryNotifier() }
+    await registerCustomer(good, reg(e))
+    await verifyLoginCode(
+      good,
+      e,
+      (good.notifier as ReturnType<typeof memoryNotifier>).lastCodeFor(e) as string,
+    )
     await expect(requestLoginCode(deps, e)).resolves.toEqual({ status: 'code_sent' })
     await expect(requestLoginCode(deps, email())).resolves.toEqual({ status: 'code_sent' })
     expect(errors).toHaveLength(1) // solo falló el envío real (el email existente)

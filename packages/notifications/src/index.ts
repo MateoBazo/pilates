@@ -2,35 +2,43 @@
  * Interfaz de notificaciones (STANDARDS §3.2). El dominio no sabe si el aviso sale por email,
  * WhatsApp o consola: el proveedor real se conecta como un adaptador más (decisión C pendiente).
  */
+export type OtpPurpose = 'login' | 'register'
+
+export interface OtpContext {
+  purpose: OtpPurpose
+  /** Para `register`: el nombre con el que alguien está creando la cuenta (el dueño del correo debe poder reconocerlo). */
+  fullName?: string
+}
+
 export interface Notifier {
-  sendOtp(to: string, code: string): Promise<void>
+  sendOtp(to: string, code: string, context?: OtpContext): Promise<void>
 }
 
 /** SOLO DESARROLLO: imprime el código en la terminal. Se niega a funcionar en producción. */
 export function consoleNotifier(): Notifier {
   return {
-    async sendOtp(to, code) {
+    async sendOtp(to, code, context) {
       if (process.env.NODE_ENV === 'production') {
         throw new Error('consoleNotifier no puede usarse en producción: configura un proveedor real de email')
       }
-      process.stdout.write(`[DEV] código de acceso para ${to}: ${code}\n`)
+      process.stdout.write(`[DEV] código (${context?.purpose ?? 'login'}) para ${to}: ${code}\n`)
     },
   }
 }
 
 export interface MemoryNotifier extends Notifier {
-  readonly sent: ReadonlyArray<{ to: string; code: string }>
+  readonly sent: ReadonlyArray<{ to: string; code: string; context: OtpContext }>
   /** Último código enviado a ese email (para tests). */
   lastCodeFor(to: string): string | undefined
 }
 
 /** Para tests: guarda lo enviado en memoria. */
 export function memoryNotifier(): MemoryNotifier {
-  const sent: Array<{ to: string; code: string }> = []
+  const sent: Array<{ to: string; code: string; context: OtpContext }> = []
   return {
     sent,
-    async sendOtp(to, code) {
-      sent.push({ to, code })
+    async sendOtp(to, code, context = { purpose: 'login' }) {
+      sent.push({ to, code, context })
     },
     lastCodeFor(to) {
       return [...sent].reverse().find((m) => m.to === to)?.code

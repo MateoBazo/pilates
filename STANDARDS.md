@@ -269,7 +269,7 @@ Ventana de cancelación, penalización por cancelación tardía/no-show, límite
 ## 6. Seguridad y datos personales
 
 - **Aislamiento por instalación** (§4.5) en lugar de RLS multi-tenant. Credenciales de DB distintas por estudio; nunca compartir secretos entre instalaciones.
-- Acceso **sin contraseña**: código de 6 dígitos (10 min, un uso, 5 intentos, 5 pedidos/15 min por email) y sesión opaca de 30 días. En la base solo hay **hashes** (HMAC del código, SHA-256 del token). Respuestas **sin enumeración** de usuarios. Detalle y límites en ADR-0003.
+- Acceso **sin contraseña**: código de **8 dígitos** (10 min, un uso, 5 intentos por código, **10 fallos/hora acumulados por email y 20 por IP**, 5 pedidos/15 min por email y 20 por IP) y sesión opaca de 30 días. **El correo se verifica antes de crear la cuenta** (registro pendiente → código → cuenta). En la base solo hay **hashes** (HMAC del código, SHA-256 del token). Respuestas **sin enumeración** de usuarios. Detalle y límites en ADR-0003.
 - Sesiones en cookie `httpOnly`, `Secure`, `SameSite=Lax`; CSRF en mutaciones (capa web, fase 4).
 - Roles: `owner`, `admin`, `coach`, `front_desk`, `customer`. **Matriz de permisos única** en `domain/access`, verificada en cada caso de uso (no solo en la UI). El cliente solo accede a lo suyo.
 - Rate limiting en login/OTP, creación de reservas y formularios públicos; protección anti-spam en OTP (costo de SMS/WhatsApp).

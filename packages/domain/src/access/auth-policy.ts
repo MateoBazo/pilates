@@ -1,18 +1,33 @@
 /** Reglas puras de acceso por código (OTP) y sesión. El hashing y el azar viven en `api`. */
 export interface AuthPolicy {
+  /** Largo del código. 8 dígitos = 100 millones de combinaciones. */
+  readonly otpDigits: number
   readonly otpTtlMinutes: number
   readonly otpMaxAttempts: number
   /** Máximo de códigos pedidos por email dentro de la ventana. */
   readonly otpRequestsPerWindow: number
   readonly otpRateWindowMinutes: number
+  /**
+   * Presupuesto ACUMULADO de intentos fallidos por email, entre todos sus códigos, en una hora.
+   * Sin esto, pedir un código nuevo reiniciaría los 5 intentos y la fuerza bruta lenta sería viable.
+   */
+  readonly emailFailuresPerHour: number
+  /** Pedidos de código por IP dentro de la ventana de `otpRateWindowMinutes`. */
+  readonly ipRequestsPerWindow: number
+  /** Verificaciones fallidas por IP en una hora (frena a quien prueba códigos contra muchos emails). */
+  readonly ipFailuresPerHour: number
   readonly sessionTtlDays: number
 }
 
 export const defaultAuthPolicy: AuthPolicy = {
+  otpDigits: 8,
   otpTtlMinutes: 10,
   otpMaxAttempts: 5,
   otpRequestsPerWindow: 5,
   otpRateWindowMinutes: 15,
+  emailFailuresPerHour: 10,
+  ipRequestsPerWindow: 20,
+  ipFailuresPerHour: 20,
   sessionTtlDays: 30,
 }
 
@@ -45,6 +60,30 @@ export function rateWindowStart(now: Date, policy: AuthPolicy): Date {
 
 export function isRateLimited(requestsInWindow: number, policy: AuthPolicy): boolean {
   return requestsInWindow >= policy.otpRequestsPerWindow
+}
+
+export const HOUR_MS = 3_600_000
+
+export function failureWindowStart(now: Date): Date {
+  return new Date(now.getTime() - HOUR_MS)
+}
+
+/** ¿Se agotó el presupuesto de fallos de este email? Si sí, ni el código correcto se evalúa. */
+export function isEmailFailureBudgetSpent(failuresLastHour: number, policy: AuthPolicy): boolean {
+  return failuresLastHour >= policy.emailFailuresPerHour
+}
+
+export function isIpFailureBudgetSpent(failuresLastHour: number, policy: AuthPolicy): boolean {
+  return failuresLastHour >= policy.ipFailuresPerHour
+}
+
+export function isIpRateLimited(requestsInWindow: number, policy: AuthPolicy): boolean {
+  return requestsInWindow >= policy.ipRequestsPerWindow
+}
+
+/** Forma que debe tener un código para que valga la pena compararlo (evita trabajo con basura). */
+export function isWellFormedCode(code: string, policy: AuthPolicy): boolean {
+  return new RegExp(`^\\d{${policy.otpDigits}}$`).test(code)
 }
 
 export function sessionExpiry(now: Date, policy: AuthPolicy): Date {
