@@ -17,7 +17,7 @@ Comandos (necesitan Docker en marcha para la integración):
 
 Estudios: `pnpm studio:new|check|setup|owner` (ver STANDARDS §4.4). Cada estudio vive en `studios/<slug>/` (config, tema, contenido, assets); `dataStatus: example` no se despliega a producción.
 
-Estado: Fases 0–3 completas (dominio de reservas, configuración por estudio, autenticación OTP + roles y permisos). Siguiente: Fase 4, `apps/web` (Next.js) con el flujo de reserva.
+Estado: Fases 0–3 completas (dominio de reservas, configuración por estudio, autenticación con contraseña + verificación de correo + roles y permisos). Siguiente: Fase 4, `apps/web` (Next.js) con el flujo de reserva.
 
 Correo: SMTP propio (`createNotifier(env, branding)`), variables en `.env.example`; en producción sin SMTP la app no arranca.
 
@@ -32,3 +32,4 @@ Regla de locks: **cliente → reserva** (ADR-0002). Migraciones: SQL a mano en `
 - Entorno local: `pnpm local:up`, `pnpm local:seed`, `pnpm dev` (guía: `docs/probar-en-local.md`). `.env.local` nunca se commitea.
 - Cookie de sesión HttpOnly + SameSite=Lax (`__Host-` y Secure en producción). Los errores se muestran por CÓDIGO de dominio traducido (`apps/web/src/lib/messages.ts`); un error que no sea de dominio nunca muestra su texto.
 - E2E (`pnpm test:e2e`): cada test crea sus propios usuarios y clases (`e2e/db.ts`); no comparten estado ni chocan con los límites de intentos.
+- Acceso: **correo + contraseña** (`login`). El código por correo solo verifica el correo al registrarse (`completeRegistration`) y permite crear/restablecer la contraseña (`resetPassword`). La contraseña nunca va en una URL, log ni error. Detalle y ataques cubiertos: ADR-0003.

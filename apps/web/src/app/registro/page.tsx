@@ -11,7 +11,8 @@ export default async function Registro({ searchParams }: { searchParams: Promise
     <div className="mx-auto max-w-md">
       <h1 className="text-3xl font-semibold tracking-tight text-brand">Crear mi cuenta</h1>
       <p className="mt-2 text-ink/70">
-        Te enviaremos un código para confirmar tu correo. La cuenta se crea al ingresarlo.
+        Elige tu contraseña. Después te enviaremos un código para confirmar tu correo: la cuenta se crea al
+        ingresarlo.
       </p>
       <div className="mt-6">
         <Notice error={e} />
@@ -40,7 +41,7 @@ export default async function Registro({ searchParams }: { searchParams: Promise
             name="email"
             type="email"
             required
-            autoComplete="email"
+            autoComplete="username"
             inputMode="email"
             className={input}
           />
@@ -59,6 +60,40 @@ export default async function Registro({ searchParams }: { searchParams: Promise
             className={input}
           />
         </div>
+        <div>
+          <label className={label} htmlFor="password">
+            Contraseña
+          </label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            required
+            minLength={10}
+            maxLength={128}
+            autoComplete="new-password"
+            aria-describedby="pw-hint"
+            className={input}
+          />
+          <p id="pw-hint" className="mt-1 text-xs text-ink/60">
+            Mínimo 10 caracteres. Una frase larga es mejor que una clave rara. Puedes usar espacios.
+          </p>
+        </div>
+        <div>
+          <label className={label} htmlFor="password2">
+            Repite la contraseña
+          </label>
+          <input
+            id="password2"
+            name="password2"
+            type="password"
+            required
+            minLength={10}
+            maxLength={128}
+            autoComplete="new-password"
+            className={input}
+          />
+        </div>
         <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" name="consent" required className="mt-1 size-5" />
           <span>
@@ -67,7 +102,7 @@ export default async function Registro({ searchParams }: { searchParams: Promise
           </span>
         </label>
         <button type="submit" className={`${btn} w-full`}>
-          Enviarme el código
+          Continuar
         </button>
       </form>
       <p className="mt-6 text-sm text-ink/60">

@@ -30,7 +30,7 @@ Pago **manual**; sin pasarela, sin facturación electrónica, sin lista de esper
 
 | Área | Incluye |
 |---|---|
-| **Usuarios** | Registro e ingreso de clientes (OTP por email; teléfono obligatorio como dato). Perfil básico. Cuentas del equipo con roles `owner`, `admin`, `coach`, `front_desk`. |
+| **Usuarios** | Registro e ingreso de clientes (correo + contraseña; el correo se verifica con un código; teléfono obligatorio como dato). Perfil básico. Cuentas del equipo con roles `owner`, `admin`, `coach`, `front_desk`. |
 | **Reservas** | Ver horario semanal → elegir clase → elegir camilla en el plano → reservar usando créditos. Cancelar dentro de la política. Historial. |
 | **Paquetes y pagos** | Catálogo de paquetes. El cliente "solicita" un paquete → queda `pending` → recepción confirma el pago (efectivo/transferencia/QR del estudio, con nota o comprobante) → se acreditan los créditos. Ajuste manual de créditos con motivo. |
 | **Gestión (admin)** | Clases y horarios recurrentes, cupos/camillas, coaches, ver asistentes por clase, marcar asistencia/no-show, reservar por un cliente, gestionar clientes, confirmar pagos, reporte simple (asistencia, ingresos confirmados, paquetes por vencer). |
@@ -74,7 +74,7 @@ Un solo lenguaje para web, API y lógica permite compartir tipos y validaciones 
 | UI | **Tailwind CSS + shadcn/ui (Radix)** | Accesible por defecto; themable por estudio con variables CSS. |
 | Base de datos | **PostgreSQL** | Constraints parciales/de exclusión, transacciones fuertes, rangos de tiempo. Mejor opción para reservas. |
 | Acceso a datos / migraciones | **postgres.js** + **migraciones SQL escritas a mano** (versionadas en `packages/db/migrations`). Drizzle se evaluará cuando las consultas del panel justifiquen tipado de esquema (ADR-0002). | Los constraints parciales, triggers y exclusiones no se expresan en un ORM; el SQL es la fuente de verdad. |
-| Autenticación | **Propia, sin servicios externos de identidad** (decisión firme; OTP + sesiones opacas, ADR-0003) | Sin contraseñas; probada con Postgres real. Reemplaza los "PIN" del prototipo. |
+| Autenticación | **Propia, sin servicios externos de identidad** (decisión firme; contraseña scrypt + código de correo + sesiones opacas, ADR-0003) | Probada con Postgres real. Reemplaza los "PIN" del prototipo. |
 | Pagos | Interfaz **`PaymentProvider`** con adaptadores (§9.1) | Sin Stripe; Bolivia usa QR, transferencias, efectivo y pasarelas locales. |
 | Mensajería | **Email por SMTP propio** (nodemailer, tras la interfaz `Notifier`, ADR-0003); WhatsApp automático queda post-MVP | Sin servicios de terceros; el código de acceso llega por el correo del estudio. |
 | Jobs en segundo plano | **pg-boss** (cola sobre el mismo Postgres) | Una pieza menos que operar por instalación. |
@@ -271,7 +271,7 @@ Ventana de cancelación, penalización por cancelación tardía/no-show, límite
 ## 6. Seguridad y datos personales
 
 - **Aislamiento por instalación** (§4.5) en lugar de RLS multi-tenant. Credenciales de DB distintas por estudio; nunca compartir secretos entre instalaciones.
-- Acceso **sin contraseña**: código de **8 dígitos** (10 min, un uso, 5 intentos por código, **10 fallos/hora acumulados por email y 20 por IP**, 5 pedidos/15 min por email y 20 por IP) y sesión opaca de 30 días. **El correo se verifica antes de crear la cuenta** (registro pendiente → código → cuenta). En la base solo hay **hashes** (HMAC del código, SHA-256 del token). Respuestas **sin enumeración** de usuarios. Detalle y límites en ADR-0003.
+- Ingreso con **correo + contraseña** (scrypt; 10–128 caracteres, sin contraseñas comunes; **10 fallos/hora por email y 20 por IP**). El **código por correo** (8 dígitos) ya no inicia sesión: verifica el correo y permite crear/restablecer la contraseña. Códigos: (10 min, un uso, 5 intentos por código, **10 fallos/hora acumulados por email y 20 por IP**, 5 pedidos/15 min por email y 20 por IP) y sesión opaca de 30 días. **El correo se verifica antes de crear la cuenta** (registro pendiente → código → cuenta). En la base solo hay **hashes** (HMAC del código, SHA-256 del token). Respuestas **sin enumeración** de usuarios. Detalle y límites en ADR-0003.
 - Sesiones en cookie `httpOnly`, `Secure`, `SameSite=Lax`; CSRF en mutaciones (capa web, fase 4).
 - Roles: `owner`, `admin`, `coach`, `front_desk`, `customer`. **Matriz de permisos única** en `domain/access`, verificada en cada caso de uso (no solo en la UI). El cliente solo accede a lo suyo.
 - Rate limiting en login/OTP, creación de reservas y formularios públicos; protección anti-spam en OTP (costo de SMS/WhatsApp).
@@ -380,7 +380,7 @@ Decisión de diseño: la emisión de facturas va detrás de una interfaz `Invoic
 
 ### 11.4 Flujos E2E críticos (nunca pueden romperse)
 
-1. Registro/ingreso de cliente (OTP).
+1. Registro/ingreso de cliente (contraseña + verificación de correo).
 2. Ver horarios → elegir camilla → usar crédito o pagar → reserva confirmada → aviso por WhatsApp/email.
 3. Cancelar a tiempo (devuelve crédito) y cancelar tarde (consume).
 4. Dos clientes eligen la misma camilla a la vez → uno recibe aviso claro.
@@ -520,7 +520,7 @@ Reglas del loop:
 | **0 — Fundaciones** | Repo nuevo, monorepo, TS estricto, CI, `pnpm verify`, Postgres + Testcontainers, CLAUDE.md, ADR-0001 | CI verde con un test trivial de punta a punta |
 | **1 — Núcleo de dominio** | `domain/booking`, `credit_ledger`, máquina de estados, constraints en DB | Tests de concurrencia y property-based en verde |
 | **2 — Config por estudio** | `studio.config.ts`, tema, contenido, script de alta de estudio | E2E #9 |
-| **3 — Auth y roles** | OTP, sesiones, matriz de permisos | E2E #1 y #8 |
+| **3 — Auth y roles** | Contraseña + código de correo, sesiones, matriz de permisos | E2E #1 y #8 |
 | **4 — Reservar** | Horarios, plano de camillas, holds, reserva con crédito, cancelación | E2E #2, #3, #4 |
 | **5 — Pagos y paquetes** | `PaymentProvider` + `ManualProvider`, compra de paquetes, conciliación | E2E #5 |
 | **6 — Panel del estudio** | Clases recurrentes, asistentes, asistencia, clientes, reportes | E2E #7 |

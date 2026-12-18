@@ -7,7 +7,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync } from 'node:fs'
-import { bootstrapOwner, createTemplate, materializeSessions } from '@pilates/api'
+import { bootstrapOwner, createTemplate, hashPassword, materializeSessions } from '@pilates/api'
 import { connect, installResources, migrate, type Sql } from '@pilates/db'
 import { systemClock } from '@pilates/domain'
 import { loadStudio, resourcesFromConfig } from '@pilates/studio'
@@ -17,6 +17,9 @@ const studiosDir = `${root}studios`
 const [command] = process.argv.slice(2)
 const OWNER_EMAIL = 'owner@pilatesbo.local'
 const DEMO_EMAIL = 'cliente@pilatesbo.local'
+// SOLO para el entorno local (el seed se niega a correr contra otra base). Nunca uses estas en un estudio real.
+const OWNER_PASSWORD = 'owner-local-2026'
+const DEMO_PASSWORD = 'cliente-local-2026'
 
 const compose = (...args: string[]) =>
   execFileSync('docker', ['compose', ...args], { cwd: root, stdio: 'inherit' })
@@ -29,6 +32,10 @@ function loadEnv(): void {
 
 async function seed(): Promise<void> {
   loadEnv()
+  const dbUrl = process.env.DATABASE_URL ?? ''
+  if (!/@(localhost|127\.0\.0\.1)[:/]/.test(dbUrl)) {
+    throw new Error('El seed local fija contraseñas conocidas y solo corre contra una base en localhost')
+  }
   const studio = await loadStudio(studiosDir, process.env.STUDIO_SLUG ?? 'pilates-bo')
   const sql = connect(process.env.DATABASE_URL as string, 4)
   try {
@@ -39,6 +46,8 @@ async function seed(): Promise<void> {
     const [owner] = await sql`select id from app_user where email = ${OWNER_EMAIL}`
     if (!owner) await bootstrapOwner({ sql }, { email: OWNER_EMAIL, fullName: 'Owner de prueba' })
     const actor = { userId: owner?.id ?? (await ownerId(sql)), role: 'owner' as const }
+    await sql`update app_user set password_hash = ${await hashPassword(OWNER_PASSWORD)}, email_verified_at = coalesce(email_verified_at, now())
+              where email = ${OWNER_EMAIL} and password_hash is null`
 
     const deps = { sql, clock: systemClock }
     const existing = await sql`select 1 from class_template limit 1`
@@ -75,9 +84,9 @@ async function seed(): Promise<void> {
     console.log(`
 Listo. Para probar:
   Buzón de correo (códigos): http://localhost:8025
-  Owner:   ${OWNER_EMAIL}   (pide un código de ingreso)
-  Cliente: ${DEMO_EMAIL}    (ya tiene 8 créditos)
-  También puedes registrarte con cualquier correo: el código llega al buzón.`)
+  Owner:   ${OWNER_EMAIL}   contraseña: ${OWNER_PASSWORD}
+  Cliente: ${DEMO_EMAIL}  contraseña: ${DEMO_PASSWORD}  (ya tiene 8 créditos)
+  También puedes registrarte con cualquier correo y una contraseña tuya: el código llega al buzón.`)
   } finally {
     await sql.end()
   }
@@ -94,9 +103,10 @@ async function ensureDemoCustomer(sql: Sql): Promise<void> {
   if (has) return
   const customerId = crypto.randomUUID()
   const now = new Date()
+  const passwordHash = await hashPassword(DEMO_PASSWORD)
   await sql.begin(async (tx) => {
     await tx`insert into customer (id, email, full_name, phone, consent_at) values (${customerId}, ${DEMO_EMAIL}, 'Cliente de Prueba', '70000000', ${now})`
-    await tx`insert into app_user (id, email, full_name, role, customer_id, email_verified_at) values (${crypto.randomUUID()}, ${DEMO_EMAIL}, 'Cliente de Prueba', 'customer', ${customerId}, ${now})`
+    await tx`insert into app_user (id, email, full_name, role, customer_id, email_verified_at, password_hash) values (${crypto.randomUUID()}, ${DEMO_EMAIL}, 'Cliente de Prueba', 'customer', ${customerId}, ${now}, ${passwordHash})`
     await tx`insert into credit_ledger (id, customer_id, lot_id, kind, credits, expires_at, occurred_at)
              values (${crypto.randomUUID()}, ${customerId}, ${crypto.randomUUID()}, 'purchase', 8, ${new Date(now.getTime() + 60 * 86_400_000)}, ${now})`
   })

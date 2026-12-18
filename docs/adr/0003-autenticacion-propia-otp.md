@@ -1,7 +1,7 @@
-# ADR-0003 — Autenticación propia: OTP por email + sesiones opacas
+# ADR-0003 — Autenticación propia: contraseña + código de correo + sesiones opacas
 
 - **Estado:** aceptado — **decisión firme del equipo: la autenticación es propia, sin servicios externos de autenticación**
-- **Fecha:** 2026-12-18
+- **Fecha:** 2026-12-18 · **Revisado:** contraseña para ingresar; el código por correo solo verifica el correo y permite crear/restablecer la contraseña (ver «Revisión: contraseña»)
 
 ## Contexto
 STANDARDS v0.4 proponía Better Auth. En Fase 3 todavía no existe `apps/web` (el framework HTTP que Better Auth necesita) y la librería trae su propio esquema y adaptador de ORM, lo que choca con el enfoque SQL-primero (ADR-0002).
@@ -47,3 +47,30 @@ El código viaja por **correo SMTP propio** (el del dominio del estudio o uno nu
 **Trade-off asumido.** El presupuesto por email permite que un atacante bloquee el ingreso de una víctima durante una hora fallando a propósito (denegación de servicio acotada). Se prefiere sobre el riesgo de toma de cuenta; el límite por IP lo encarece, y el equipo puede restablecer el acceso desde recepción/admin.
 
 **Pendiente de la capa web.** Los límites por IP necesitan la IP real del cliente (`ClientInfo.ip`); detrás de un proxy se debe tomar de la cabecera de confianza y no de una enviada por el cliente. Más allá de eso: CAPTCHA o prueba de trabajo solo si aparece abuso real.
+
+## Revisión: contraseña para ingresar
+**Decisión del equipo:** se ingresa con **correo + contraseña**. El código por correo ya **no inicia sesión**: sirve para (1) verificar el correo al registrarse y (2) crear o restablecer la contraseña. Esto reemplaza el «acceso sin contraseña» inicial (y la alternativa «Contraseñas» descartada arriba). Todo lo anterior sobre códigos (8 dígitos, 10 min, un uso, presupuestos por email e IP, sin enumeración) se mantiene.
+
+**Flujos** (funciones de `packages/api/src/auth.ts`):
+- `registerCustomer` → guarda un *registro pendiente* con la contraseña **ya hasheada** y envía el código. `completeRegistration` (código correcto) crea la cuenta con el correo verificado y abre sesión. Nada existe antes de probar el control del correo.
+- `login(email, contraseña)` → sesión de 30 días.
+- `requestPasswordReset` + `resetPassword(código, contraseña nueva)` → define la contraseña. Es también como el **equipo** (creado por el owner sin contraseña) la establece la primera vez.
+- Un código de un propósito **no sirve** para el otro (registro ≠ restablecer), aunque coincida el número.
+
+**Contraseñas**
+- **scrypt** de Node (`crypto.scrypt`, N=2¹⁵, r=8, p=1, sal de 16 bytes), sin dependencias. El hash guarda sus parámetros (`scrypt$N$r$p$sal$hash`) para poder subir el costo sin invalidar contraseñas. Comparación en tiempo constante. Entrada normalizada a NFKC («ñ» igual escrita de dos formas).
+- Política (NIST 800-63B): mínimo 10 y máximo 128 caracteres, lista de contraseñas comunes, no puede ser el correo ni el nombre. Sin reglas de mayúsculas/símbolos. Se valida **antes** de gastar un código.
+- La contraseña nunca viaja en el correo, ni en URLs, ni en logs, ni en mensajes de error.
+
+**Ataques cubiertos**
+- **Adivinar contraseñas:** presupuesto de **10 fallos por hora por email** y **20 por IP**; con el presupuesto agotado ni la contraseña correcta se evalúa (el límite no es un oráculo). El email se bloquea durante la verificación, así que 30 intentos en paralelo no superan el presupuesto (probado). Un ingreso exitoso no reinicia el contador.
+- **Enumeración de cuentas:** mismo error y mismo costo de CPU (se gasta un scrypt aunque el correo no exista) para correo inexistente, sin contraseña, inactivo o clave errónea.
+- **Recuperación:** pedir el código responde igual exista o no la cuenta. Al restablecer: se cierran **todas** las sesiones anteriores y se perdona el bloqueo por intentos (quien controla el correo es el dueño).
+- **Registrar el correo de otra persona:** sigue sin crear nada hasta verificar; el último intento reemplaza al anterior, con **su** contraseña. Registrar un correo que ya tiene cuenta no pisa nada: envía un código de restablecer.
+
+**Trade-offs asumidos**
+- El presupuesto por email permite que alguien **bloquee a una víctima una hora** fallando a propósito. Se prefiere al riesgo de toma de cuenta; la víctima puede restablecer su contraseña con el código del correo y recuperar el acceso al instante. El límite por IP lo encarece.
+- Sin segundo factor para clientes. Para el equipo (owner/admin) se evaluará TOTP antes del piloto.
+- Una contraseña filtrada de otro sitio sigue siendo un riesgo; la lista de comunes es corta (no hay una base completa tipo HIBP, que sería un servicio externo).
+
+**Migración 0005** agrega `app_user.password_hash`, `pending_registration.password_hash`, el propósito `reset` y el tipo de intento `login_fail`. Los códigos de ingreso y registros pendientes anteriores se descartan.

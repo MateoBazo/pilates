@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 const MAILPIT = 'http://localhost:8025'
 
@@ -19,17 +19,34 @@ export async function clearMailbox(): Promise<void> {
   await fetch(`${MAILPIT}/api/v1/messages`, { method: 'DELETE' })
 }
 
-/** Ingresa como una cuenta existente: pide el código, lo lee del buzón y lo escribe. */
-export async function loginAs(page: Page, email: string): Promise<void> {
-  await clearMailbox()
+/** Ingresa como una cuenta existente, con correo y contraseña. */
+export async function loginAs(page: Page, email: string, password: string): Promise<void> {
   await page.goto('/ingresar')
   await page.getByLabel('Correo electrónico').fill(email)
-  await page.getByRole('button', { name: 'Enviarme el código' }).click()
-  await expect(page).toHaveURL(/\/ingresar\/codigo/)
-  await page.getByLabel('Código').fill(await latestCode(email))
+  await page.getByLabel('Contraseña').fill(password)
   await page.getByRole('button', { name: 'Ingresar' }).click()
   // Esperar a que termine el ingreso (la cookie se fija antes de redirigir)
   await page.waitForURL((url) => !url.pathname.startsWith('/ingresar'))
+}
+
+/** Cierra sesión y espera a que el servidor termine (redirige al inicio) antes de seguir. */
+export async function logoutNow(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Salir' }).click()
+  await page.waitForURL((url) => url.pathname === '/')
+}
+
+/** Llena el formulario de registro (sin enviarlo). */
+export async function fillRegistration(
+  page: Page,
+  v: { email: string; name?: string; password: string; password2?: string },
+): Promise<void> {
+  await page.goto('/registro')
+  await page.getByLabel('Nombre completo').fill(v.name ?? 'Valeria Prueba')
+  await page.getByLabel('Correo electrónico').fill(v.email)
+  await page.getByLabel('Celular').fill('71234567')
+  await page.getByLabel('Contraseña', { exact: true }).fill(v.password)
+  await page.getByLabel('Repite la contraseña').fill(v.password2 ?? v.password)
+  await page.getByRole('checkbox').check()
 }
 
 export const uniqueEmail = (tag: string) =>
