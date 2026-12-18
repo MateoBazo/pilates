@@ -258,7 +258,9 @@ Las transiciones válidas viven **solo** en `packages/domain/booking`. Cualquier
 
 ### 5.6.1 Orden de locks (aprendido en Fase 1)
 
-Toda operación que toque créditos de un cliente **bloquea primero la fila del cliente** (`SELECT … FOR UPDATE`) y recién después reclama claves de idempotencia, inserta reservas o escribe en el ledger. Hacerlo al revés provoca *deadlocks* (`40P01`) entre peticiones del mismo cliente: lo detectó el test de concurrencia. Orden fijo: **cliente → reserva**.
+Toda operación que toque créditos de un cliente **bloquea primero la fila del cliente** (`SELECT … FOR UPDATE`) y recién después reclama claves de idempotencia, inserta reservas o escribe en el ledger. Hacerlo al revés provoca *deadlocks* (`40P01`) entre peticiones del mismo cliente: lo detectó el test de concurrencia. Orden fijo: **sesión → cliente → reserva**.
+
+La **sesión** (la clase) va primero desde la Fase 4a: reservar la toma `FOR SHARE` (muchos reservan a la vez) y cancelar la clase la toma `FOR UPDATE` (espera a las reservas en curso, y las siguientes ya la ven cancelada). Sin ese lock, una reserva podía colarse en una clase que se estaba cancelando. Al cancelar una clase se bloquean los clientes afectados **en orden de id**, para que dos cancelaciones nunca se esperen en círculo. Los tests deterministas (`scheduling.concurrency.test.ts`) sostienen el lock de una operación a medias y comprueban que la otra espera; las carreras aleatorias solas no detectaban la ausencia del lock.
 
 ### 5.7 Políticas configurables por estudio
 
