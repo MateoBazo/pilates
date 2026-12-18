@@ -15,6 +15,9 @@
     },
     {
       "path": "studios"
+    },
+    {
+      "path": "packages/notifications"
     }
   ]
 }

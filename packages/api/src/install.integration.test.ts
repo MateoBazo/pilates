@@ -5,6 +5,7 @@ import { fixedClock } from '@pilates/domain'
 import { loadStudio, packageExpiry, resourcesFromConfig } from '@pilates/studio'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { cancelBooking, reserveSeat } from './booking'
+import { actorFor, adminActor } from './test-actors'
 
 /**
  * E2E #9 (STANDARDS §11.4): instalación nueva de punta a punta, dirigida SOLO por la configuración
@@ -49,6 +50,7 @@ describe('instalación de PilatesBO desde su configuración', () => {
     const { bookingId } = await reserveSeat(deps, {
       idempotencyKey: 'install-1',
       customerId,
+      actor: actorFor(customerId),
       sessionId,
       resourceId: first?.id as string,
     })
@@ -62,6 +64,7 @@ describe('instalación de PilatesBO desde su configuración', () => {
 
     // La política sale de la configuración del estudio (6 h): 23 h antes → se devuelve el crédito.
     const out = await cancelBooking(deps, {
+      actor: adminActor,
       bookingId,
       policy: { freeCancelHoursBefore: config.policies.freeCancelHoursBefore },
     })

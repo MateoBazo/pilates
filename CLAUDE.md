@@ -15,8 +15,10 @@ Comandos (necesitan Docker en marcha para la integración):
 - `pnpm verify` — typecheck → lint → unit (cobertura ≥95 % en domain) → integración (Postgres real) → concurrencia.
 - `pnpm format` — Biome con autocorrección.
 
-Estudios: `pnpm studio:new|check|setup` (ver STANDARDS §4.4). Cada estudio vive en `studios/<slug>/` (config, tema, contenido, assets); `dataStatus: example` no se despliega a producción.
+Estudios: `pnpm studio:new|check|setup|owner` (ver STANDARDS §4.4). Cada estudio vive en `studios/<slug>/` (config, tema, contenido, assets); `dataStatus: example` no se despliega a producción.
 
-Estado: Fases 0, 1 y 2 completas (dominio de reservas + configuración por estudio con PilatesBO, 10 camillas). Siguiente: Fase 3, autenticación y roles.
+Estado: Fases 0–3 completas (dominio de reservas, configuración por estudio, autenticación OTP + roles y permisos). Siguiente: Fase 4, `apps/web` (Next.js) con el flujo de reserva.
+
+Seguridad: toda operación recibe un `actor` y verifica permisos (`requireAccess`/`requirePermission`) ANTES de tocar datos. Auth: ADR-0003. Los tests se tipan también (`tsc -p tsconfig.tests.json`).
 
 Regla de locks: **cliente → reserva** (ADR-0002). Migraciones: SQL a mano en `packages/db/migrations`.

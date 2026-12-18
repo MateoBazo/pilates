@@ -3,7 +3,9 @@
  *   pnpm studio:new <slug> "<Nombre>"     crea studios/<slug> desde la plantilla
  *   pnpm studio:check [slug]              valida la configuración (todos si no se indica)
  *   pnpm studio:setup <slug> [--production]  migra la DB (DATABASE_URL) y siembra las camillas
+ *   pnpm studio:owner <email> "<Nombre>"   crea al primer owner de la instalación (DATABASE_URL)
  */
+import { bootstrapOwner } from '@pilates/api'
 import { connect, installResources, migrate } from '@pilates/db'
 import {
   assertDeployable,
@@ -48,8 +50,21 @@ async function main(): Promise<void> {
     } finally {
       await sql.end()
     }
+  } else if (command === 'owner') {
+    const [email, fullName] = args
+    if (!email || !fullName) throw new Error('uso: pnpm studio:owner <email> "<Nombre>"')
+    const url = process.env.DATABASE_URL
+    if (!url) throw new Error('falta la variable de entorno DATABASE_URL')
+    const sql = connect(url, 2)
+    try {
+      await migrate(sql)
+      await bootstrapOwner({ sql }, { email, fullName })
+      console.log(`✔ owner creado: ${email}. Ya puede ingresar pidiendo un código de acceso.`)
+    } finally {
+      await sql.end()
+    }
   } else {
-    throw new Error('comandos: new | check | setup')
+    throw new Error('comandos: new | check | setup | owner')
   }
 }
 
