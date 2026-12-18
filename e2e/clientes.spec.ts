@@ -49,8 +49,11 @@ test('una búsqueda con comodines no lista a todos y sin resultados lo dice', as
   await createCustomer({ credits: 0, name: uniqueName() })
   const desk = await createStaff('front_desk')
   await loginAs(page, desk.email, desk.password)
-  await page.goto('/admin/clientes?q=%25')
+  await page.goto('/admin/clientes')
+  await page.getByLabel('Buscar por nombre, correo o celular').fill('%')
+  await page.getByRole('button', { name: 'Buscar' }).click()
   await expect(page.getByText('No encontramos clientes.')).toBeVisible()
+  await expect(page.getByText('Resultados para «%»')).toBeVisible()
 })
 
 test('un coach y un cliente no entran a clientes', async ({ page }) => {
@@ -65,4 +68,17 @@ test('un coach y un cliente no entran a clientes', async ({ page }) => {
   await loginAs(page, c.email, c.password)
   await page.goto('/admin/clientes')
   await expect(page).toHaveURL(/\/mis-reservas/)
+})
+
+test('lo que se busca NO queda en la URL (búsqueda por POST)', async ({ page }) => {
+  const name = uniqueName()
+  await createCustomer({ credits: 0, name })
+  const desk = await createStaff('front_desk')
+  await loginAs(page, desk.email, desk.password)
+  await page.goto('/admin/clientes')
+  await page.getByLabel('Buscar por nombre, correo o celular').fill(name)
+  await page.getByRole('button', { name: 'Buscar' }).click()
+  await expect(page.getByRole('link', { name })).toBeVisible()
+  expect(page.url()).not.toContain(name)
+  expect(new URL(page.url()).search).toBe('')
 })
