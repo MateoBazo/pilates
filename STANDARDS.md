@@ -3,15 +3,15 @@
 > Documento rector. Todo cambio (humano o de IA) debe cumplirlo.
 > Si una decisión de aquí deja de servir, **se cambia este documento primero** (ver §15), no se ignora.
 >
-> Estado: **v0.3** — decisiones de hosting, pago y primer estudio incorporadas (§16).
+> Estado: **v0.4** — modelo comercial cambiado a **pago único** (§4.7); primer estudio: PilatesBO, 10 camillas.
 > Cambios vs. v0.1/v0.2: repo definitivo `MateoBazo/pilates`; hosting a cargo del estudio **o** gestionado por nosotros; pago manual para el MVP; alcance del primer estudio (§1.1).
-> Base v0.2: mercado Bolivia (BOB, `America/La_Paz`), **sin Stripe**, **no es SaaS multi-tenant**: es un producto **personalizado por estudio**, con suscripción por estudio, en **repositorio nuevo**.
+> Base v0.2: mercado Bolivia (BOB, `America/La_Paz`), **sin Stripe**, **no es SaaS multi-tenant**: es un producto **personalizado por estudio**, con **pago único** por estudio (ver §4.7), en **repositorio nuevo**.
 
 ---
 
 ## 1. Visión y alcance
 
-Producto **de marca blanca, entregado a medida a cada estudio de pilates**. Cada estudio recibe **su propia instalación** (su sitio, su base de datos, su dominio, su marca) a partir de **un mismo código base**. El estudio paga una **suscripción** por el servicio (alojamiento, soporte, actualizaciones).
+Producto **de marca blanca, entregado a medida a cada estudio de pilates**. Cada estudio recibe **su propia instalación** (su sitio, su base de datos, su dominio, su marca) a partir de **un mismo código base**. El estudio paga un **precio único** por la implementación; soporte, actualizaciones y alojamiento gestionado son servicios **opcionales y aparte** (§4.7).
 
 | Actor | Qué hace |
 |---|---|
@@ -22,7 +22,7 @@ Producto **de marca blanca, entregado a medida a cada estudio de pilates**. Cada
 
 **Prioridad #1: el motor de reservas.** Todo lo demás (landing, marca, reportes) se construye alrededor y nunca lo compromete.
 
-**Fuera de alcance por ahora:** app nativa, marketplace entre estudios, panel de facturación de la plataforma (la suscripción se cobra fuera del sistema), nómina, contabilidad completa.
+**Fuera de alcance por ahora:** app nativa, marketplace entre estudios, cobro de nuestro precio/servicios dentro del sistema (se gestiona fuera de él), nómina, contabilidad completa.
 
 ### 1.1 Alcance del MVP (primer estudio)
 
@@ -154,14 +154,14 @@ Es el riesgo central de un producto "a medida": **terminar con N forks imposible
    (a) ¿es útil para otros? → se construye en el núcleo **detrás de un flag**, disponible para todos;
    (b) ¿es realmente único? → se implementa como **extensión por punto de extensión definido** (interfaz/adaptador), nunca editando el núcleo;
    (c) se registra en un ADR con costo de mantenimiento y se **cobra aparte**.
-4. **Todas las instalaciones corren la misma versión** (o a lo sumo una anterior en transición). Las actualizaciones se despliegan a todas con el mismo pipeline.
+4. **Todas las instalaciones salen del mismo código base.** Con pago único, un estudio puede quedarse en una versión vieja (no contrató mantenimiento): por eso las migraciones y la configuración son **compatibles hacia atrás entre versiones** y cada instalación registra su versión (§4.7).
 5. Un test de CI carga **cada** `studios/*/studio.config.ts` y valida su esquema; y corre un smoke E2E contra el estudio de ejemplo.
 
 ### 4.5 Una instalación por estudio
 
 - Cada estudio: **su base de datos**, sus secretos, su dominio (`reservas.estudio.com` o subdominio nuestro), su configuración. Despliegue automatizado y repetible (`pnpm deploy:studio <slug>`).
 - Sin `studio_id` en las tablas: el aislamiento es físico, y el esquema es más simple.
-- Migraciones: se aplican a **todas** las bases con un script que reporta resultado por estudio; ante fallo, se detiene y no se continúa con el resto.
+- Migraciones: se aplican por estudio con un script que reporta el resultado; para los estudios con plan de mantenimiento se corre sobre **todos** en lote y, ante fallo, se detiene sin continuar con el resto.
 - Backups, monitoreo y alertas **por instalación** (§12).
 
 ### 4.6 Modelos de hosting: el estudio lo paga o lo gestionamos nosotros
@@ -170,7 +170,7 @@ Cada estudio elige uno de dos modelos; **el software es idéntico**:
 
 | | **A. Gestionado por nosotros** | **B. Por cuenta del estudio** |
 |---|---|---|
-| Dominio y hosting | Los contratamos nosotros y se incluyen/cobran en la suscripción | El estudio contrata y paga su dominio y su hosting a su nombre |
+| Dominio y hosting | Los contratamos nosotros y se cobran **aparte** (recurrente o por adelantado, ver §4.7) | El estudio contrata y paga su dominio y su hosting a su nombre |
 | Quién despliega y monitorea | Nosotros | Nosotros, con accesos delegados (o el estudio, si tiene técnico) |
 | Titularidad | Del estudio en cuanto a datos y dominio; nosotros operamos | Del estudio (cuentas a su nombre) |
 | Backups/soporte | Incluidos | Incluidos si nos dan acceso; si no, responsabilidad del estudio |
@@ -181,6 +181,28 @@ Reglas que lo hacen posible:
 3. **Backups exportables** (`pg_dump` + archivos subidos) y procedimiento de **migración/entrega** documentado en un runbook: el estudio puede llevarse sus datos y su instalación.
 4. Los **accesos delegados** (DNS, servidor) se guardan en un gestor de secretos, nunca en el repo ni en chats.
 5. En el modelo B se firma un acuerdo de **niveles de servicio** distinto (qué cubrimos y qué no).
+
+### 4.7 Modelo comercial: pago único
+
+El estudio paga **una vez** por la implementación. Esto cambia la operación: **sin ingreso recurrente, el soporte y las actualizaciones son un costo nuestro**, así que hay que acotarlos desde el contrato.
+
+Estructura recomendada (a validar con el cliente y un asesor legal):
+
+| Concepto | Cómo se cobra |
+|---|---|
+| **Implementación** (instalación, configuración de marca, carga inicial, capacitación) | **Pago único** |
+| **Garantía** de correcciones de errores (p. ej. 60–90 días tras la entrega) | Incluida en el pago único |
+| **Cambios y funciones nuevas** fuera del alcance acordado | Cotización aparte por trabajo (§4.4) |
+| **Hosting y dominio** | A cargo del estudio, o gestionado por nosotros con cuota aparte (§4.6) |
+| **Plan de mantenimiento** (actualizaciones, parches de seguridad, monitoreo, backups, soporte) | **Opcional**, cuota aparte (mensual o anual) |
+
+Consecuencias técnicas obligatorias:
+1. **Alcance congelado por contrato**: el MVP de §1.1 es el entregable; todo lo demás es adicional.
+2. **Sin mantenimiento no hay actualizaciones automáticas.** El estudio queda en su versión; los parches críticos de seguridad se ofrecen como excepción documentada.
+3. **Versión visible**: cada instalación expone y registra su versión; el inventario (§12) marca fin de garantía y estado del plan.
+4. **Backups y entrega de datos incluidos en la entrega** (§4.6): el estudio siempre puede llevarse lo suyo.
+5. **Propiedad intelectual**: el código base es nuestro; el estudio recibe una **licencia de uso perpetua** para su instalación, y los datos/marca/contenido son del estudio. Evita que cada "pago único" nos obligue a mantener un fork.
+6. **Sin dependencias de licencias recurrentes ocultas**: servicios de terceros (email, WhatsApp, hosting) los paga el estudio y deben listarse con su costo estimado en la propuesta.
 
 ---
 
@@ -251,7 +273,7 @@ Ventana de cancelación, penalización por cancelación tardía/no-show, límite
 ## 7. Datos y migraciones
 
 - **Toda** modificación de esquema es una migración versionada y revisable. Prohibido tocar la DB a mano.
-- Migraciones **compatibles hacia atrás** (expand → migrate → contract): nunca borrar/renombrar una columna en el mismo despliegue que deja de usarla. Esto es crítico porque aplicamos migraciones a **varias bases**, a veces en distintos momentos.
+- Migraciones **compatibles hacia atrás** (expand → migrate → contract): nunca borrar/renombrar una columna en el mismo despliegue que deja de usarla. Esto es crítico porque hay **varias bases en distintas versiones**, actualizadas en momentos distintos.
 - Nombres: tablas/columnas en `snake_case` **en inglés**; código en inglés; **textos de usuario en español** (i18n, §10).
 - Claves primarias `uuid` v7. Todas las tablas con `created_at`, `updated_at`; `deleted_at` solo donde haya valor de auditoría.
 - Dinero: `integer` en centavos + `currency` (`BOB` por defecto; ISO 4217).
@@ -397,10 +419,10 @@ Reglas del loop:
 - **Métricas** técnicas y de negocio: reservas/min, % de fallos de reserva, holds expirados, p95 de `crear reserva`.
 - **Health checks** (`/healthz`, `/readyz`) y *synthetic check* que reserva y cancela en cada instalación cada 5 min.
 - **Entornos:** `local` → `preview` (por PR) → `staging` → `production (por estudio)`.
-- **Despliegue por oleadas:** nueva versión → estudio interno/de prueba → un estudio piloto → resto. Migraciones automáticas con reporte por estudio; **rollback documentado**.
+- **Despliegue por oleadas** (estudios con plan de mantenimiento): nueva versión → estudio interno/de prueba → un estudio piloto → resto. Migraciones automáticas con reporte por estudio; **rollback documentado**.
 - **Feature flags** por estudio para liberar y activar módulos de forma gradual.
 - **SLO inicial:** 99.9 % de disponibilidad del flujo de reserva; RPO ≤ 15 min, RTO ≤ 2 h (ajustable al costo del hosting).
-- **Inventario de instalaciones** (`studios/` + panel interno): versión desplegada, estado de backup, vencimiento de dominio/certificado, estado de suscripción.
+- **Inventario de instalaciones** (`studios/` + panel interno): versión desplegada, estado de backup, vencimiento de dominio/certificado, fin de garantía y estado del plan de mantenimiento.
 - Runbooks en `docs/runbooks/` (caída de DB, pago duplicado, WhatsApp bloqueado, fuga de datos, restauración de backup).
 
 ---
@@ -462,16 +484,18 @@ Reglas del loop:
 | 4 | **Hosting y dominio**: el estudio los paga, o los gestionamos nosotros (§4.6). Docker portable. |
 | 5 | **Pago manual** en el MVP (`ManualProvider`). |
 | 6 | **Primer estudio**: registro de usuarios, gestión de reservas y lo básico (§1.1). |
+| 7 | **Modelo comercial: pago único** por estudio (en lugar de suscripción), con servicios opcionales aparte (§4.7). |
+| 8 | **Primer estudio: PilatesBO**, **10 camillas**. Horarios, paquetes, precios, políticas y coaches **aún no definidos**: se usan valores de ejemplo editables en su `studio.config.ts` hasta tenerlos. |
 
 ### Pendientes ⚠️
 | # | Decisión | Recomendación |
 |---|---|---|
-| A | **Nombre, marca y datos del primer estudio** (camillas, horarios, paquetes y precios, políticas de cancelación, coaches). | Una reunión de relevamiento; completar la primera `studio.config.ts`. |
-| B | **Proveedor de hosting para el modelo A** (VPS en Bolivia/región vs. proveedor internacional). | Un VPS con Docker + backups automáticos fuera del mismo servidor; confirmar latencia y precio. |
-| C | **Email transaccional/OTP**: proveedor (Resend u otro) y dominio remitente por estudio. | Resend con dominio verificado del estudio. |
+| A | **Horarios, paquetes, precios, política de cancelación, coaches y marca de PilatesBO.** | Arrancar con datos de ejemplo; reunión de relevamiento antes del piloto. **No bloquea** las fases 0–5. |
+| B | **Proveedor de hosting** (sin definir). | Decidir antes del piloto (fase 9). Hasta entonces, desarrollo local con Docker. |
+| C | **Email transaccional/OTP** (sin definir). | Decidir antes de la fase 3 (auth). Mientras tanto, la interfaz `Notifier` con un adaptador de consola/desarrollo. |
 | D | **Facturación SIAT**: ¿está el estudio obligado y qué sistema usa hoy? | Verificar con su contador; post-MVP. |
 | E | **Pasarela QR Simple**: contactar a Libélula/bancos para requisitos y costos. | En paralelo al MVP; no bloquea. |
-| F | **Precio y alcance de la suscripción** (qué incluye: hosting, soporte, horas de cambios). | Definir antes del piloto; las personalizaciones fuera de config se cotizan aparte (§4.4). |
+| F | **Precio del pago único, duración de la garantía y precio del plan de mantenimiento opcional** (§4.7). | Definir y firmar el alcance (§1.1) antes de empezar a construir para el cliente. |
 | G | **Datos personales**: consulta legal sobre consentimiento y política de privacidad. | Plantilla revisada por un abogado, reutilizable. |
 
 ---
