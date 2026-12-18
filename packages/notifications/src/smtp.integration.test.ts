@@ -36,7 +36,7 @@ describe('smtpNotifier contra un servidor SMTP real', () => {
 
     expect(server.messages).toHaveLength(before + 1)
     const m = server.messages.at(-1)
-    expect(m?.subject).toBe('042917 es tu código de acceso a PilatesBO')
+    expect(m?.subject).toBe('042917 es tu código para restablecer tu contraseña de PilatesBO')
     expect(m?.from?.text).toContain('reservas@pilatesbo.bo')
     expect(m?.to).toMatchObject({ text: 'ana@ejemplo.com' })
     expect(m?.text).toContain('042917')

@@ -3,12 +3,15 @@
 import {
   cancelBooking,
   cancelSession,
+  completeRegistration,
+  type LoginResult,
+  login,
   logout,
   registerCustomer,
-  requestLoginCode,
+  requestPasswordReset,
   requireActor,
   reserveSeat,
-  verifyLoginCode,
+  resetPassword,
 } from '@pilates/api'
 import { DomainError } from '@pilates/domain'
 import { cookies } from 'next/headers'
@@ -31,26 +34,37 @@ async function token(): Promise<string | undefined> {
 }
 
 // ─────────────────────────── acceso ───────────────────────────
+// Las contraseñas llegan SOLO en el cuerpo del formulario: nunca se ponen en una URL, ni en un log, ni en un
+// mensaje de error. Ante un error se redirige con el CÓDIGO del error (jamás con texto libre).
 
-export async function requestCodeAction(form: FormData): Promise<void> {
+/** Guarda la sesión en la cookie y devuelve a dónde ir según el rol. */
+async function startSession(result: LoginResult): Promise<string> {
   const c = await container()
-  const email = text(form, 'email')
-  let error: string | null = null
+  const spec = sessionCookie(c.production, result.expiresAt)
+  ;(await cookies()).set(spec.name, result.token, spec.options)
+  return result.actor.role === 'customer' ? '/mis-reservas' : '/admin'
+}
+
+export async function loginAction(form: FormData): Promise<void> {
+  const c = await container()
+  let destination: string
   try {
-    await requestLoginCode(c.auth, email, { ip: await requestClientIp() })
+    const result = await login(c.auth, text(form, 'email'), text(form, 'password'), {
+      ip: await requestClientIp(),
+    })
+    destination = await startSession(result)
   } catch (e) {
-    // Se avisa de límites y entradas inválidas; NUNCA de si el correo existe (misma respuesta en ambos casos).
-    const code = codeOf(e)
-    if (code === 'AUTH_RATE_LIMITED' || code === 'AUTH_INVALID_INPUT') error = code
-    else logError('acceso', e)
+    if (!(e instanceof DomainError)) logError('acceso', e)
+    redirect(`/ingresar${q({ e: codeOf(e) })}`)
   }
-  if (error) redirect(`/ingresar${q({ e: error })}`)
-  redirect(`/ingresar/codigo${q({ email })}`)
+  redirect(destination)
 }
 
 export async function registerAction(form: FormData): Promise<void> {
   const c = await container()
   const email = text(form, 'email')
+  const password = text(form, 'password')
+  if (password !== text(form, 'password2')) redirect(`/registro${q({ e: 'PASSWORD_MISMATCH' })}`)
   try {
     await registerCustomer(
       c.auth,
@@ -58,30 +72,67 @@ export async function registerAction(form: FormData): Promise<void> {
         email,
         fullName: text(form, 'fullName'),
         phone: text(form, 'phone'),
+        password,
         consent: form.get('consent') === 'on',
       },
       { ip: await requestClientIp() },
     )
   } catch (e) {
+    if (!(e instanceof DomainError)) logError('registro', e)
     redirect(`/registro${q({ e: codeOf(e) })}`)
   }
-  redirect(`/ingresar/codigo${q({ email, r: '1' })}`)
+  redirect(`/verificar${q({ email })}`)
 }
 
-export async function verifyCodeAction(form: FormData): Promise<void> {
+/** Verifica el correo con el código y recién ahí crea la cuenta y abre la sesión. */
+export async function verifyEmailAction(form: FormData): Promise<void> {
   const c = await container()
   const email = text(form, 'email')
-  const isRegister = text(form, 'r') === '1'
   let destination: string
   try {
-    const login = await verifyLoginCode(c.auth, email, text(form, 'code').replace(/\s/g, ''), {
+    const result = await completeRegistration(c.auth, email, text(form, 'code').replace(/\s/g, ''), {
       ip: await requestClientIp(),
     })
-    const spec = sessionCookie(c.production, login.expiresAt)
-    ;(await cookies()).set(spec.name, login.token, spec.options)
-    destination = login.actor.role === 'customer' ? '/mis-reservas' : '/admin'
+    destination = await startSession(result)
   } catch (e) {
-    redirect(`/ingresar/codigo${q({ email, e: codeOf(e), ...(isRegister ? { r: '1' } : {}) })}`)
+    if (!(e instanceof DomainError)) logError('verificación', e)
+    redirect(`/verificar${q({ email, e: codeOf(e) })}`)
+  }
+  redirect(destination)
+}
+
+export async function requestResetAction(form: FormData): Promise<void> {
+  const c = await container()
+  const email = text(form, 'email')
+  let error: string | null = null
+  try {
+    await requestPasswordReset(c.auth, email, { ip: await requestClientIp() })
+  } catch (e) {
+    // Se avisa de límites y entradas inválidas; NUNCA de si el correo existe (misma respuesta en ambos casos).
+    const code = codeOf(e)
+    if (code === 'AUTH_RATE_LIMITED' || code === 'AUTH_INVALID_INPUT') error = code
+    else logError('recuperar', e)
+  }
+  if (error) redirect(`/recuperar${q({ e: error })}`)
+  redirect(`/recuperar/codigo${q({ email })}`)
+}
+
+export async function resetPasswordAction(form: FormData): Promise<void> {
+  const c = await container()
+  const email = text(form, 'email')
+  const password = text(form, 'password')
+  if (password !== text(form, 'password2')) {
+    redirect(`/recuperar/codigo${q({ email, e: 'PASSWORD_MISMATCH' })}`)
+  }
+  let destination: string
+  try {
+    const result = await resetPassword(c.auth, email, text(form, 'code').replace(/\s/g, ''), password, {
+      ip: await requestClientIp(),
+    })
+    destination = await startSession(result)
+  } catch (e) {
+    if (!(e instanceof DomainError)) logError('recuperar', e)
+    redirect(`/recuperar/codigo${q({ email, e: codeOf(e) })}`)
   }
   redirect(destination)
 }

@@ -59,7 +59,9 @@ async function main(): Promise<void> {
     try {
       await migrate(sql)
       await bootstrapOwner({ sql }, { email, fullName })
-      console.log(`✔ owner creado: ${email}. Ya puede ingresar pidiendo un código de acceso.`)
+      console.log(
+        `✔ owner creado: ${email}.\n  Para definir su contraseña debe entrar a /recuperar en la web: recibe un código en ese correo y elige la contraseña.`,
+      )
     } finally {
       await sql.end()
     }

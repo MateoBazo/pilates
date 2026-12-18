@@ -24,10 +24,20 @@ const messages: Record<DomainErrorCode, string> = {
   AUTH_CODE_LOCKED: 'Demasiados intentos fallidos. Espera una hora e inténtalo de nuevo.',
   AUTH_RATE_LIMITED: 'Demasiados intentos. Espera unos minutos.',
   AUTH_CONSENT_REQUIRED: 'Debes aceptar el tratamiento de tus datos para registrarte.',
+  AUTH_INVALID_CREDENTIALS: 'Correo o contraseña incorrectos.',
+  AUTH_LOGIN_LOCKED: 'Demasiados intentos fallidos. Espera una hora o restablece tu contraseña.',
+  AUTH_WEAK_PASSWORD:
+    'Esa contraseña no es segura: usa al menos 10 caracteres y evita contraseñas comunes o tu correo.',
   AUTH_INVALID_INPUT: 'Revisa los datos ingresados.',
   FORBIDDEN: 'No tienes permiso para hacer esto.',
   USER_NOT_FOUND: 'No encontramos ese usuario.',
 }
+
+/** Errores propios de los formularios (no son errores de dominio). */
+export const FORM_ERRORS = {
+  PASSWORD_MISMATCH: 'Las contraseñas no coinciden.',
+} as const
+export type FormErrorCode = keyof typeof FORM_ERRORS
 
 export const GENERIC_ERROR = 'Ocurrió un error inesperado. Intenta de nuevo en unos minutos.'
 

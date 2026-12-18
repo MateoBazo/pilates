@@ -1,3 +1,4 @@
+import { hashPassword } from '@pilates/api'
 import { connect } from '@pilates/db'
 
 try {
@@ -6,6 +7,8 @@ try {
   /* se usan las variables del entorno */
 }
 
+export const E2E_PASSWORD = 'clave de prueba e2e 2026'
+
 /**
  * Cliente nuevo y verificado, con créditos, creado directo en la base LOCAL. Cada test usa el suyo:
  * así no chocan entre sí ni con los límites de intentos por correo (que son parte de la seguridad).
@@ -13,7 +16,7 @@ try {
 export async function createCustomer(opts: {
   credits: number
   name?: string
-}): Promise<{ email: string; name: string }> {
+}): Promise<{ email: string; name: string; password: string }> {
   const url = process.env.DATABASE_URL
   if (!url?.includes('localhost'))
     throw new Error('Los E2E solo corren contra la base local (DATABASE_URL con localhost)')
@@ -22,10 +25,11 @@ export async function createCustomer(opts: {
   const name = opts.name ?? 'Cliente E2E'
   const customerId = crypto.randomUUID()
   const now = new Date()
+  const passwordHash = await hashPassword(E2E_PASSWORD)
   try {
     await sql.begin(async (tx) => {
       await tx`insert into customer (id, email, full_name, phone, consent_at) values (${customerId}, ${email}, ${name}, '70000000', ${now})`
-      await tx`insert into app_user (id, email, full_name, role, customer_id, email_verified_at) values (${crypto.randomUUID()}, ${email}, ${name}, 'customer', ${customerId}, ${now})`
+      await tx`insert into app_user (id, email, full_name, role, customer_id, email_verified_at, password_hash) values (${crypto.randomUUID()}, ${email}, ${name}, 'customer', ${customerId}, ${now}, ${passwordHash})`
       if (opts.credits > 0) {
         await tx`insert into credit_ledger (id, customer_id, lot_id, kind, credits, expires_at, occurred_at)
                  values (${crypto.randomUUID()}, ${customerId}, ${crypto.randomUUID()}, 'purchase', ${opts.credits}, ${new Date(now.getTime() + 30 * 86_400_000)}, ${now})`
@@ -34,24 +38,28 @@ export async function createCustomer(opts: {
   } finally {
     await sql.end()
   }
-  return { email, name }
+  return { email, name, password: E2E_PASSWORD }
 }
 
 /** Usuario del equipo nuevo y activo (owner por defecto), por la misma razón: un correo propio por test. */
 export async function createStaff(
   role: 'owner' | 'admin' | 'coach' | 'front_desk' = 'owner',
-): Promise<{ email: string }> {
+  opts: { withPassword?: boolean } = {},
+): Promise<{ email: string; password: string }> {
   const url = process.env.DATABASE_URL
   if (!url?.includes('localhost'))
     throw new Error('Los E2E solo corren contra la base local (DATABASE_URL con localhost)')
   const sql = connect(url, 1)
   const email = `staff-${Date.now()}-${Math.floor(Math.random() * 1e6)}@e2e.local`
+  // Sin contraseña = cuenta recién creada por el estudio: debe definirla con el código del correo.
+  const passwordHash = opts.withPassword === false ? null : await hashPassword(E2E_PASSWORD)
   try {
-    await sql`insert into app_user (id, email, full_name, role, email_verified_at) values (${crypto.randomUUID()}, ${email}, 'Equipo E2E', ${role}, now())`
+    await sql`insert into app_user (id, email, full_name, role, email_verified_at, password_hash)
+              values (${crypto.randomUUID()}, ${email}, 'Equipo E2E', ${role}, ${passwordHash ? new Date() : null}, ${passwordHash})`
   } finally {
     await sql.end()
   }
-  return { email }
+  return { email, password: E2E_PASSWORD }
 }
 
 /** Clase propia del test, vacía y a ~3 días (así cancelar siempre devuelve el crédito). Devuelve su id. */

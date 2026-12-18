@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
-import { createClass, createCustomer, createStaff } from './db'
-import { latestCode, loginAs } from './helpers'
+import { createClass, createCustomer, createStaff, E2E_PASSWORD } from './db'
+import { fillRegistration, latestCode, loginAs } from './helpers'
 
 const credits = async (page: Page) =>
   Number((await page.locator('strong.tabular-nums').first().textContent()) ?? 'NaN')
@@ -8,8 +8,8 @@ const credits = async (page: Page) =>
 test.describe.configure({ mode: 'serial' })
 
 test('reservar una camilla descuenta un crédito y cancelar con tiempo lo devuelve', async ({ page }) => {
-  const { email } = await createCustomer({ credits: 5, name: 'Cliente E2E' })
-  await loginAs(page, email)
+  const { email, password } = await createCustomer({ credits: 5, name: 'Cliente E2E' })
+  await loginAs(page, email, password)
   await expect(page).toHaveURL(/\/mis-reservas/)
   const before = await credits(page)
   expect(before).toBeGreaterThan(0)
@@ -32,8 +32,8 @@ test('una camilla reservada aparece ocupada para todos, incluso anónimos, sin d
   page,
   browser,
 }) => {
-  const { email } = await createCustomer({ credits: 5, name: 'Cliente E2E' })
-  await loginAs(page, email)
+  const { email, password } = await createCustomer({ credits: 5, name: 'Cliente E2E' })
+  await loginAs(page, email, password)
   const id = await createClass()
   await page.goto(`/clases/${id}`)
   await page
@@ -60,8 +60,8 @@ test('el estudio cancela la clase: ve a los asistentes y los créditos se devuel
   browser,
 }) => {
   // 1) El cliente reserva
-  const { email } = await createCustomer({ credits: 5, name: 'Cliente E2E' })
-  await loginAs(page, email)
+  const { email, password } = await createCustomer({ credits: 5, name: 'Cliente E2E' })
+  await loginAs(page, email, password)
   const before = await credits(page)
   const id = await createClass()
   await page.goto(`/clases/${id}`)
@@ -74,7 +74,8 @@ test('el estudio cancela la clase: ve a los asistentes y los créditos se devuel
 
   // 2) El owner ve al asistente y cancela la clase
   const staff = await (await browser.newContext()).newPage()
-  await loginAs(staff, (await createStaff()).email)
+  const owner = await createStaff()
+  await loginAs(staff, owner.email, owner.password)
   await expect(staff).toHaveURL(/\/admin/)
   await staff.goto(`/admin/clases/${id}`)
   await expect(staff.getByText('Cliente E2E')).toBeVisible()
@@ -95,12 +96,8 @@ test('el estudio cancela la clase: ve a los asistentes y los créditos se devuel
 test('sin créditos no se puede reservar y se explica por qué', async ({ page }) => {
   // Cuenta nueva (sin créditos): se crea por el flujo normal de registro
   const email = `sincred-${Date.now()}@e2e.local`
-  await page.goto('/registro')
-  await page.getByLabel('Nombre completo').fill('Sin Creditos')
-  await page.getByLabel('Correo electrónico').fill(email)
-  await page.getByLabel('Celular').fill('71111111')
-  await page.getByRole('checkbox').check()
-  await page.getByRole('button', { name: 'Enviarme el código' }).click()
+  await fillRegistration(page, { email, name: 'Sin Creditos', password: E2E_PASSWORD })
+  await page.getByRole('button', { name: 'Continuar' }).click()
   await page.getByLabel('Código').fill(await latestCode(email))
   await page.getByRole('button', { name: 'Crear mi cuenta' }).click()
   await expect(page).toHaveURL(/\/mis-reservas/)

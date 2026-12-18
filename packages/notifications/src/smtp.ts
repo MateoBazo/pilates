@@ -94,7 +94,7 @@ export function smtpNotifier(config: SmtpConfig, branding: SmtpBranding, transpo
         studioName: branding.studioName,
         ttlMinutes: branding.otpTtlMinutes,
         code,
-        purpose: context?.purpose ?? 'login',
+        purpose: context?.purpose ?? 'reset',
         fullName: context?.fullName,
       })
       await transporter.sendMail({ from: config.from, to, subject, text, html })

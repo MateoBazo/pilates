@@ -1,10 +1,11 @@
 import { DomainError, type DomainErrorCode } from '@pilates/domain'
 import type { ReactNode } from 'react'
-import { GENERIC_ERROR, knownErrorCodes, userMessage } from './messages'
+import { FORM_ERRORS, type FormErrorCode, GENERIC_ERROR, knownErrorCodes, userMessage } from './messages'
 
 /** Mensaje de error a partir de un código recibido por URL. Solo códigos conocidos: nunca texto libre. */
 export function errorFromCode(code: string | undefined): string | null {
   if (!code) return null
+  if (code in FORM_ERRORS) return FORM_ERRORS[code as FormErrorCode]
   return knownErrorCodes.includes(code as DomainErrorCode)
     ? userMessage(new DomainError(code as DomainErrorCode, ''))
     : GENERIC_ERROR
@@ -15,7 +16,7 @@ export const OK_MESSAGES = {
   cancelled: 'Reserva cancelada.',
   'cancelled-late': 'Reserva cancelada. Como fue cerca de la hora de la clase, el crédito no se devuelve.',
   'session-cancelled': 'La clase fue cancelada y se devolvieron los créditos.',
-  'code-sent': 'Si el correo es válido, te enviamos un código. Revisa tu bandeja.',
+  'password-changed': 'Tu contraseña se actualizó.',
 } as const
 export type OkCode = keyof typeof OK_MESSAGES
 
