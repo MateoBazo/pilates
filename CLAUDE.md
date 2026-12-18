@@ -33,3 +33,4 @@ Regla de locks: **cliente → reserva** (ADR-0002). Migraciones: SQL a mano en `
 - Cookie de sesión HttpOnly + SameSite=Lax (`__Host-` y Secure en producción). Los errores se muestran por CÓDIGO de dominio traducido (`apps/web/src/lib/messages.ts`); un error que no sea de dominio nunca muestra su texto.
 - E2E (`pnpm test:e2e`): cada test crea sus propios usuarios y clases (`e2e/db.ts`); no comparten estado ni chocan con los límites de intentos.
 - Acceso: **correo + contraseña** (`login`). El código por correo solo verifica el correo al registrarse (`completeRegistration`) y permite crear/restablecer la contraseña (`resetPassword`). La contraseña nunca va en una URL, log ni error. Detalle y ataques cubiertos: ADR-0003.
+- Cobros manuales: `recordManualPayment` / `voidPayment` (`packages/api/src/payments.ts`, ADR-0004). El precio y los créditos salen de la configuración del estudio en el servidor, nunca del navegador; el id del cliente (no su correo) va en la URL.

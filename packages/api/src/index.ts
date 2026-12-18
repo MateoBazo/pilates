@@ -1,4 +1,5 @@
 export * from './auth'
 export * from './booking'
 export * from './password'
+export * from './payments'
 export * from './scheduling'

@@ -4,14 +4,19 @@ import {
   cancelBooking,
   cancelSession,
   completeRegistration,
+  findCustomerByEmail,
   type LoginResult,
   login,
   logout,
+  type PaymentMethod,
+  paymentMethods,
+  recordManualPayment,
   registerCustomer,
   requestPasswordReset,
   requireActor,
   reserveSeat,
   resetPassword,
+  voidPayment,
 } from '@pilates/api'
 import { DomainError } from '@pilates/domain'
 import { cookies } from 'next/headers'
@@ -206,6 +211,75 @@ export async function cancelSessionAction(form: FormData): Promise<void> {
     target = `/admin${q({ ok: 'session-cancelled' })}`
   } catch (e) {
     target = `/admin/clases/${encodeURIComponent(sessionId)}${q({ e: codeOf(e) })}`
+  }
+  redirect(target)
+}
+
+// ─────────────────────────── cobros en recepción ───────────────────────────
+// El id del cliente va en la URL (no su correo: es un dato personal que acabaría en historiales y logs).
+
+export async function searchCustomerAction(form: FormData): Promise<void> {
+  const c = await container()
+  let target: string
+  try {
+    const actor = await currentActor()
+    if (!actor) throw new DomainError('AUTH_UNAUTHENTICATED', 'Ingresa')
+    const found = await findCustomerByEmail({ sql: c.sql, clock: c.clock }, actor, text(form, 'email'))
+    target = found
+      ? `/admin/cobros${q({ c: found.customerId })}`
+      : `/admin/cobros${q({ e: 'NOT_FOUND_CUSTOMER' })}`
+  } catch (e) {
+    target = `/admin/cobros${q({ e: codeOf(e) })}`
+  }
+  redirect(target)
+}
+
+export async function chargeAction(form: FormData): Promise<void> {
+  const c = await container()
+  const customerId = text(form, 'customerId')
+  let target: string
+  try {
+    const actor = await currentActor()
+    if (!actor) throw new DomainError('AUTH_UNAUTHENTICATED', 'Ingresa')
+    // El paquete (precio, créditos, vigencia) sale de la configuración del estudio, nunca del navegador.
+    const pkg = c.studio.config.packages.find((p) => p.active !== false && p.id === text(form, 'packageId'))
+    if (!pkg) throw new DomainError('PAYMENT_INVALID', 'Paquete desconocido')
+    const method = text(form, 'method')
+    if (!(paymentMethods as readonly string[]).includes(method)) {
+      throw new DomainError('PAYMENT_INVALID', 'Método de pago inválido')
+    }
+    await recordManualPayment(
+      { sql: c.sql, clock: c.clock },
+      {
+        actor,
+        idempotencyKey: text(form, 'idempotencyKey'),
+        customerId,
+        package: pkg,
+        method: method as PaymentMethod,
+        reference: text(form, 'reference'),
+      },
+    )
+    target = `/admin/cobros${q({ c: customerId, ok: 'charged' })}`
+  } catch (e) {
+    target = `/admin/cobros${q({ c: customerId, e: codeOf(e) })}`
+  }
+  redirect(target)
+}
+
+export async function voidPaymentAction(form: FormData): Promise<void> {
+  const c = await container()
+  const customerId = text(form, 'customerId')
+  let target: string
+  try {
+    const actor = await currentActor()
+    if (!actor) throw new DomainError('AUTH_UNAUTHENTICATED', 'Ingresa')
+    await voidPayment(
+      { sql: c.sql, clock: c.clock },
+      { actor, paymentId: text(form, 'paymentId'), reason: text(form, 'reason') },
+    )
+    target = `/admin/cobros${q({ c: customerId, ok: 'voided' })}`
+  } catch (e) {
+    target = `/admin/cobros${q({ c: customerId, e: codeOf(e) })}`
   }
   redirect(target)
 }
