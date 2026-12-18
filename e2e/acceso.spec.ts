@@ -76,6 +76,16 @@ test.describe('ingreso', () => {
     await expect(page).toHaveURL(/\/mis-reservas/)
   })
 
+  // Las cuentas que `pnpm local:seed` documenta en docs/probar-en-local.md deben funcionar de verdad,
+  // también en una base creada ANTES de que existieran las contraseñas.
+  test('las cuentas de demostración del seed entran con las contraseñas documentadas', async ({ page }) => {
+    await loginAs(page, 'cliente@pilatesbo.local', 'cliente-local-2026')
+    await expect(page).toHaveURL(/\/mis-reservas/)
+    await logoutNow(page)
+    await loginAs(page, 'owner@pilatesbo.local', 'owner-local-2026')
+    await expect(page).toHaveURL(/\/admin/)
+  })
+
   test('contraseña equivocada y correo inexistente muestran EXACTAMENTE el mismo mensaje', async ({
     page,
   }) => {

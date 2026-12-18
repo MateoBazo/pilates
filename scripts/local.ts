@@ -100,7 +100,12 @@ async function ownerId(sql: Sql): Promise<string> {
 
 async function ensureDemoCustomer(sql: Sql): Promise<void> {
   const [has] = await sql`select 1 from app_user where email = ${DEMO_EMAIL}`
-  if (has) return
+  if (has) {
+    // Base creada antes de existir las contraseñas: se la ponemos (solo si no tiene una).
+    await sql`update app_user set password_hash = ${await hashPassword(DEMO_PASSWORD)}, email_verified_at = coalesce(email_verified_at, now())
+              where email = ${DEMO_EMAIL} and password_hash is null`
+    return
+  }
   const customerId = crypto.randomUUID()
   const now = new Date()
   const passwordHash = await hashPassword(DEMO_PASSWORD)
