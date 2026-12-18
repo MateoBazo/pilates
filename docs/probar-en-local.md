@@ -21,6 +21,7 @@ El buzón donde "llegan" los códigos: **http://localhost:8025**
 | Cliente nuevo | el que quieras (/registro) | la que elijas (mín. 10 caracteres) |
 
 ## Qué probar
+0. **Página principal**: abre http://localhost:3000. Sin sesión ves el hero, los horarios de la semana (con un aviso de que reservar requiere cuenta), clases, equipo, paquetes, preguntas y contacto. Cada clase te lleva a ingresar. Con sesión de cliente, cada clase te lleva a elegir camilla. En el celular el menú se abre con el botón de arriba a la derecha.
 1. **Registro**: crea una cuenta con una contraseña tuya. Verifica que *sin* ingresar el código del buzón no puedes entrar, que un código mal puesto se rechaza y que con el correcto la cuenta se crea y quedas dentro.
 2. **Ingreso**: entra con correo y contraseña (no pide código). Prueba una contraseña equivocada y un correo que no existe: el mensaje debe ser idéntico. Con 10 fallos seguidos se bloquea una hora (o restablece la contraseña).
 3. **Recuperar contraseña** (`/recuperar`): pide el código, léelo en el buzón y define una nueva. La vieja deja de servir y se cierran las sesiones abiertas en otros navegadores.

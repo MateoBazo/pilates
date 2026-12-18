@@ -120,3 +120,44 @@ describe('derivados de la configuración', () => {
     expect(formatPrice(48000, 'es-BO', 'BOB')).toMatch(/480/)
   })
 })
+
+describe('landing (contenido de la página principal)', () => {
+  const base = {
+    hero: { title: 'X', subtitle: 'Y' },
+    contact: { address: 'a', phone: '1', whatsapp: '+59170000000', schedule: 's' },
+  }
+  const parseContent = (landing?: unknown) =>
+    studioContentSchema.safeParse(landing === undefined ? base : { ...base, landing })
+
+  it('es opcional: sin landing se completan listas vacías (la web no dibuja esas secciones)', () => {
+    const r = parseContent()
+    expect(r.success).toBe(true)
+    expect(r.data?.landing).toEqual({ pillars: [], classTypes: [], steps: [], coaches: [], faq: [] })
+  })
+
+  it('acepta un landing completo', () => {
+    const r = parseContent({
+      eyebrow: 'Reformer',
+      pillars: [{ title: 'Fuerza', text: 'Centro fuerte', image: 'strength' }],
+      classTypes: [{ name: 'Reformer', level: 'Todos', minutes: 50, description: 'Clase' }],
+      steps: [{ title: 'Crea tu cuenta', text: 'Correo y contraseña' }],
+      coaches: [{ name: 'Carla', specialty: 'Reformer', since: 2018, bio: 'Profe' }],
+      faq: [{ question: '¿Y?', answer: 'Sí' }],
+      mapUrl: 'https://maps.google.com/?q=x',
+    })
+    expect(r.success).toBe(true)
+  })
+
+  it.each([
+    ['un mapa que no es https', { mapUrl: 'http://maps.example.com/x' }],
+    ['un mapa que no es una URL', { mapUrl: 'javascript:alert(1)' }],
+    ['una foto que la landing no conoce', { pillars: [{ title: 'a', text: 'b', image: 'otra' }] }],
+    ['una clase de 5 minutos', { classTypes: [{ name: 'a', level: 'b', minutes: 5, description: 'd' }] }],
+    ['un coach desde el año 1800', { coaches: [{ name: 'a', specialty: 'b', since: 1800, bio: 'c' }] }],
+    ['un texto vacío', { faq: [{ question: '   ', answer: 'x' }] }],
+    ['un manifiesto sin párrafos', { manifesto: { title: 't', paragraphs: [] } }],
+    ['más de 4 pilares', { pillars: Array.from({ length: 5 }, (_, i) => ({ title: `t${i}`, text: 'x' })) }],
+  ])('rechaza %s', (_name, landing) => {
+    expect(parseContent(landing).success).toBe(false)
+  })
+})

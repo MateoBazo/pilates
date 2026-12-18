@@ -35,7 +35,8 @@ test('en «Próximas» cada reserva tiene su botón; sin reservas no hay ninguno
   const customer = await createCustomer({ credits: 2 })
   await loginAs(page, customer.email, customer.password)
   await page.goto('/mis-reservas')
-  await expect(page.getByRole('link', { name: /WhatsApp/ })).toHaveCount(0)
+  // (el pie de página tiene su propio enlace de contacto: se mira solo el contenido principal)
+  await expect(page.getByRole('main').getByRole('link', { name: /WhatsApp/ })).toHaveCount(0)
 
   await page.goto(`/clases/${await createClass()}`)
   await page

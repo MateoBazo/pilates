@@ -100,3 +100,31 @@ export async function createStartedClassWithBooking(customerEmail: string): Prom
   }
   return id
 }
+
+/** Clase a ~3 días con TODAS las camillas ocupadas (por clientes sin cuenta). Devuelve su id. */
+export async function createFullClass(): Promise<string> {
+  const url = process.env.DATABASE_URL
+  if (!url?.includes('localhost'))
+    throw new Error('Los E2E solo corren contra la base local (DATABASE_URL con localhost)')
+  const sql = connect(url, 1)
+  const id = crypto.randomUUID()
+  const start = new Date(Date.now() + 3 * 86_400_000 + Math.floor(Math.random() * 600) * 60_000)
+  const tag = crypto.randomUUID().slice(0, 8)
+  try {
+    await sql.begin(async (tx) => {
+      await tx`insert into class_session (id, title, class_type_id, starts_at, ends_at)
+               values (${id}, 'Reformer E2E', 'reformer', ${start}, ${new Date(start.getTime() + 50 * 60_000)})`
+      const resources = await tx<{ id: string }[]>`select id from resource order by position`
+      for (const [i, r] of resources.entries()) {
+        const customerId = crypto.randomUUID()
+        await tx`insert into customer (id, email, full_name, phone, consent_at)
+                 values (${customerId}, ${`lleno-${tag}-${i}@e2e.local`}, ${`Cliente lleno ${i}`}, '70000000', now())`
+        await tx`insert into booking (id, session_id, resource_id, customer_id, status)
+                 values (${crypto.randomUUID()}, ${id}, ${r.id}, ${customerId}, 'confirmed')`
+      }
+    })
+  } finally {
+    await sql.end()
+  }
+  return id
+}
