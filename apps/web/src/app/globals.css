@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+/* La marca de cada estudio viene de studios/<slug>/theme.css (variables --brand-*). */
+@theme inline {
+  --color-brand: var(--brand-primary);
+  --color-accent: var(--brand-secondary);
+  --color-paper: var(--brand-bg);
+  --color-ink: var(--brand-text);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  background: var(--brand-bg);
+  color: var(--brand-text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    /* biome-ignore lint/complexity/noImportantStyles: «reducir movimiento» debe ganarle a cualquier clase utilitaria */
+    transition: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: ídem */
+    animation: none !important;
+  }
+}

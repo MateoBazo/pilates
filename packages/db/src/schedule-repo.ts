@@ -142,6 +142,42 @@ export interface ScheduleItem {
   taken: number
 }
 
+export async function findScheduleItem(db: Sql, sessionId: string): Promise<ScheduleItem | null> {
+  const rows = await db<
+    {
+      id: string
+      title: string
+      class_type_id: string | null
+      coach_id: string | null
+      starts_at: Date
+      ends_at: Date
+      status: SessionStatus
+      capacity: number
+      taken: number
+    }[]
+  >`
+    select s.id, s.title, s.class_type_id, s.coach_id, s.starts_at, s.ends_at, s.status,
+           (select count(*)::int from resource) as capacity,
+           count(b.id)::int as taken
+    from class_session s
+    left join booking b on b.session_id = s.id and b.status in ('held', 'confirmed', 'attended', 'no_show')
+    where s.id = ${sessionId}
+    group by s.id`
+  const r = rows[0]
+  if (!r) return null
+  return {
+    id: r.id,
+    title: r.title,
+    classTypeId: r.class_type_id,
+    coachId: r.coach_id,
+    startsAt: r.starts_at,
+    endsAt: r.ends_at,
+    status: r.status,
+    capacity: r.capacity,
+    taken: r.taken,
+  }
+}
+
 export async function listScheduleRows(db: Sql, from: Date, to: Date): Promise<ScheduleItem[]> {
   const rows = await db<
     {

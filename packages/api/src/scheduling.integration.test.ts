@@ -14,8 +14,10 @@ import {
   createTemplate,
   getAttendees,
   getBookingsOf,
+  getCreditBalance,
   getSchedule,
   getSeatMap,
+  getSession,
   getTemplates,
   materializeSessions,
   setTemplateActiveStatus,
@@ -419,5 +421,72 @@ describe('cancelar una clase (la cancela el estudio)', () => {
     const out = await cancelSession(deps(), adminActor, { sessionId, reason: 'Feriado' })
     expect(out.cancelledBookings).toBe(3) // las otras 3
     expect(await credits(customers[0] as string)).toBe(3) // 3 − 1 + 1 (su propia cancelación), sin devolución extra
+  })
+})
+
+describe('saldo de créditos', () => {
+  it('suma los vigentes, descuenta los usados y no cuenta los vencidos', async () => {
+    const id = await customerWithCredits(5)
+    expect(await getCreditBalance(deps(), actorFor(id), id)).toBe(5)
+    const { sessionId } = await createSession(deps(), adminActor, {
+      title: 'Saldo',
+      classTypeId: 'reformer',
+      startsAt: new Date(NOW.getTime() + 40 * 3_600_000),
+      durationMinutes: 50,
+    })
+    await reserveSeat(deps(), {
+      actor: actorFor(id),
+      idempotencyKey: key(),
+      customerId: id,
+      sessionId,
+      resourceId: resources[5] as string,
+    })
+    expect(await getCreditBalance(deps(), actorFor(id), id)).toBe(4)
+    // pasado el vencimiento del lote ya no hay créditos
+    expect(
+      await getCreditBalance(
+        { sql: db.sql, clock: fixedClock(new Date(EXPIRY.getTime() + 1000)) },
+        actorFor(id),
+        id,
+      ),
+    ).toBe(0)
+  })
+
+  it('solo el dueño o el equipo con permiso pueden consultarlo', async () => {
+    const a = await customerWithCredits(2)
+    const b = await customerWithCredits(2)
+    await expect(getCreditBalance(deps(), actorFor(b), a)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(getCreditBalance(deps(), frontDeskActor, a)).resolves.toBe(2)
+  })
+})
+
+describe('una clase puntual', () => {
+  it('devuelve la clase con sus cupos; null si no existe o el id no es un UUID', async () => {
+    const { sessionId } = await createSession(deps(), adminActor, {
+      title: 'Puntual',
+      classTypeId: 'reformer',
+      startsAt: new Date(NOW.getTime() + 60 * 3_600_000),
+      durationMinutes: 50,
+    })
+    const customerId = await customerWithCredits()
+    await reserveSeat(deps(), {
+      actor: actorFor(customerId),
+      idempotencyKey: key(),
+      customerId,
+      sessionId,
+      resourceId: resources[7] as string,
+    })
+    expect(await getSession(deps(), sessionId)).toMatchObject({
+      id: sessionId,
+      title: 'Puntual',
+      capacity: 10,
+      taken: 1,
+      available: 9,
+    })
+    expect(await getSession(deps(), crypto.randomUUID())).toBeNull()
+    expect(await getSession(deps(), 'no-es-uuid')).toBeNull()
+    expect(await getSession(deps(), "'; drop table class_session; --")).toBeNull()
+    await cancelSession(deps(), adminActor, { sessionId, reason: 'x' })
+    expect(await getSession(deps(), sessionId)).toMatchObject({ status: 'cancelled', available: 0 })
   })
 })

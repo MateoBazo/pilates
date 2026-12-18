@@ -7,12 +7,16 @@ import { spawnSync } from 'node:child_process'
 
 const etapas = [
   ['typecheck', 'pnpm', ['typecheck']],
+  ['typecheck web', 'pnpm', ['--filter', '@pilates/web', 'typecheck']],
   ['lint', 'pnpm', ['lint']],
   ['unit', 'pnpm', ['test:unit']],
   ['integración', 'pnpm', ['test:integration']],
   ['concurrencia', 'pnpm', ['test:concurrency']],
   ['estudios', 'pnpm', ['test:studios']],
-  // Pendientes por fase: build y e2e (fase 3+)
+  // El build no necesita base de datos ni secretos (las páginas son dinámicas).
+  ['build web', 'pnpm', ['build:web']],
+  // Los E2E (pnpm test:e2e) necesitan el entorno local arriba (pnpm local:up && pnpm local:seed): corren en CI
+  // como paso aparte y a mano antes de mergear; verify no los incluye para no exigir Docker Compose a cada commit.
 ]
 
 for (const [nombre, cmd, args] of etapas) {

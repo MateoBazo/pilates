@@ -1,6 +1,7 @@
 import {
   type AttendeeRow,
   customersWithActiveBookings,
+  findScheduleItem,
   insertLedgerEntry,
   insertSessionIfAbsent,
   insertTemplate,
@@ -27,6 +28,7 @@ import {
   type Actor,
   assertValidSlot,
   assertValidTimezone,
+  balance,
   type Clock,
   DomainError,
   occurrencesBetween,
@@ -302,4 +304,27 @@ export async function getAttendees(
   if (!(await sessionExists(deps.sql, sessionId)))
     throw new DomainError('SESSION_NOT_FOUND', 'Clase no encontrada')
   return listAttendeeRows(deps.sql, sessionId)
+}
+
+/** Créditos vigentes (no vencidos) de un cliente. Él mismo, o el equipo con permiso sobre cualquiera. */
+export async function getCreditBalance(
+  deps: Pick<SchedulingDeps, 'sql' | 'clock'>,
+  actor: Actor,
+  customerId: string,
+): Promise<number> {
+  requireAccess(actor, 'credits:view', customerId)
+  const ledger = await deps.sql.begin((tx) => loadLedger(tx, customerId))
+  return balance(ledger, deps.clock.now())
+}
+
+/** Una clase con su disponibilidad. PÚBLICA. Devuelve null si no existe (o el id no es un UUID válido). */
+export async function getSession(
+  deps: Pick<SchedulingDeps, 'sql'>,
+  sessionId: string,
+): Promise<ScheduleView | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) return null
+  const item = await findScheduleItem(deps.sql, sessionId)
+  return item
+    ? { ...item, available: item.status === 'cancelled' ? 0 : Math.max(0, item.capacity - item.taken) }
+    : null
 }
