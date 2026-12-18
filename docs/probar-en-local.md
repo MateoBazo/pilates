@@ -27,12 +27,13 @@ El buzón donde "llegan" los códigos: **http://localhost:8025**
 4. **Reservar**: entra como cliente, abre una clase, elige una camilla. Los créditos bajan en 1. Prueba reservar la misma camilla desde otra ventana.
 5. **Cancelar**: desde "Mis reservas". Con más de 6 horas de anticipación el crédito vuelve; con menos, no.
 6. **Panel**: entra como owner → clase → ves quién asiste. "Cancelar esta clase" devuelve los créditos a todos.
-7. **Asistencia**: entra a una clase que ya empezó (en el panel) y marca «Asistió» / «No vino» en cada persona; prueba corregir una marca. Antes de la hora de inicio los botones no aparecen. «No vino» no devuelve el crédito.
-8. **Cobros** (entra como owner → «Cobros»): busca `cliente@pilatesbo.local`, cobra un paquete (elige efectivo, transferencia o QR) y mira que los créditos suban. Luego anula ese pago con un motivo: los créditos vuelven a bajar. Si el cliente ya usó un crédito de ese paquete, no deja anular.
-9. **Horarios** (owner → «Horarios»): crea un horario semanal, toca «Generar clases» y mira que aparezcan en `/clases`; reserva una con un cliente y luego retira el horario: las clases sin reservas se cancelan y la que tiene tu reserva sigue en pie (te avisa cuántas). Prueba también una clase suelta.
-10. **Clientes** («Clientes»): busca a `cliente@pilatesbo.local` por nombre o correo y abre su ficha: créditos, lotes con vencimiento, reservas, pagos y movimientos. Como owner, usa «Ajustar créditos a mano»: da 2 con un motivo y quita 1; prueba quitar más de los que hay. Recepción ve la ficha pero no el ajuste.
-11. **Reportes** (owner → «Reportes»): mira ingresos por método, créditos vendidos, ocupación y asistencia del mes; cambia el rango o usa «Últimos 7 días». Cobra un paquete y anula otro: el anulado no suma a los ingresos y aparece como «pagos anulados». Recepción y coach no ven esta pantalla.
-12. Sin sesión, `/mis-reservas` y `/admin` te mandan a ingresar. Un cliente no puede abrir `/admin`.
+7. **WhatsApp**: reserva una clase como cliente: aparece «Tu reserva ya está confirmada» con el botón verde «Avisar al estudio por WhatsApp». Al tocarlo abre el chat con el número del estudio y el mensaje ya escrito (con tu nombre, la clase, la hora y la camilla). La reserva vale aunque no lo mandes. En «Próximas», cada reserva tiene su botón. El número sale de `studios/<estudio>/content.es.json` (`contact.whatsapp`).
+8. **Asistencia**: entra a una clase que ya empezó (en el panel) y marca «Asistió» / «No vino» en cada persona; prueba corregir una marca. Antes de la hora de inicio los botones no aparecen. «No vino» no devuelve el crédito.
+9. **Cobros** (entra como owner → «Cobros»): busca `cliente@pilatesbo.local`, cobra un paquete (elige efectivo, transferencia o QR) y mira que los créditos suban. Luego anula ese pago con un motivo: los créditos vuelven a bajar. Si el cliente ya usó un crédito de ese paquete, no deja anular.
+10. **Horarios** (owner → «Horarios»): crea un horario semanal, toca «Generar clases» y mira que aparezcan en `/clases`; reserva una con un cliente y luego retira el horario: las clases sin reservas se cancelan y la que tiene tu reserva sigue en pie (te avisa cuántas). Prueba también una clase suelta.
+11. **Clientes** («Clientes»): busca a `cliente@pilatesbo.local` por nombre o correo y abre su ficha: créditos, lotes con vencimiento, reservas, pagos y movimientos. Como owner, usa «Ajustar créditos a mano»: da 2 con un motivo y quita 1; prueba quitar más de los que hay. Recepción ve la ficha pero no el ajuste.
+12. **Reportes** (owner → «Reportes»): mira ingresos por método, créditos vendidos, ocupación y asistencia del mes; cambia el rango o usa «Últimos 7 días». Cobra un paquete y anula otro: el anulado no suma a los ingresos y aparece como «pagos anulados». Recepción y coach no ven esta pantalla.
+13. Sin sesión, `/mis-reservas` y `/admin` te mandan a ingresar. Un cliente no puede abrir `/admin`.
 
 ## Comandos útiles
 | Comando | Qué hace |
@@ -40,7 +41,7 @@ El buzón donde "llegan" los códigos: **http://localhost:8025**
 | `pnpm local:seed` | repetible: no duplica nada; agrega las clases nuevas del calendario |
 | `pnpm local:down` / `pnpm local:up` | apaga / enciende (los datos se conservan) |
 | `pnpm local:reset` | apaga y **borra** todos los datos locales |
-| `pnpm test:e2e` | las pruebas de navegador (36 casos) contra tu entorno local |
+| `pnpm test:e2e` | las pruebas de navegador (39 casos) contra tu entorno local |
 | `pnpm verify` | todo el control de calidad (necesita Docker abierto) |
 
 ## Lo que todavía NO existe
