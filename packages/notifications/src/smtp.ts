@@ -87,13 +87,15 @@ export function smtpNotifier(config: SmtpConfig, branding: SmtpBranding, transpo
     })
 
   return {
-    async sendOtp(to, code) {
+    async sendOtp(to, code, context) {
       // Defensa en profundidad contra inyección de cabeceras: un destinatario es UNA dirección, sin saltos de línea.
       if (!simpleEmail.test(to)) throw new Error('Destinatario inválido')
       const { subject, text, html } = renderOtpEmail({
         studioName: branding.studioName,
         ttlMinutes: branding.otpTtlMinutes,
         code,
+        purpose: context?.purpose ?? 'login',
+        fullName: context?.fullName,
       })
       await transporter.sendMail({ from: config.from, to, subject, text, html })
     },

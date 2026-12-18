@@ -21,6 +21,8 @@ Estado: Fases 0–3 completas (dominio de reservas, configuración por estudio, 
 
 Correo: SMTP propio (`createNotifier(env, branding)`), variables en `.env.example`; en producción sin SMTP la app no arranca.
 
+Registro: la cuenta nace SOLO al verificar el código del correo (registro pendiente). Códigos de 8 dígitos con presupuestos de fallos por email e IP (ADR-0003); la capa web debe pasar `ClientInfo.ip`.
+
 Seguridad: toda operación recibe un `actor` y verifica permisos (`requireAccess`/`requirePermission`) ANTES de tocar datos. Auth: ADR-0003. Los tests se tipan también (`tsc -p tsconfig.tests.json`).
 
 Regla de locks: **cliente → reserva** (ADR-0002). Migraciones: SQL a mano en `packages/db/migrations`.

@@ -4,9 +4,14 @@ import {
   challengeExpiry,
   challengeState,
   defaultAuthPolicy,
+  failureWindowStart,
+  isEmailFailureBudgetSpent,
+  isIpFailureBudgetSpent,
+  isIpRateLimited,
   isRateLimited,
   isSessionActive,
   isValidEmail,
+  isWellFormedCode,
   normalizeEmail,
   rateWindowStart,
   sessionExpiry,
@@ -71,4 +76,36 @@ describe('email', () => {
   it.each(['', 'sin-arroba', 'a@b', 'a b@c.com', `${'x'.repeat(250)}@a.com`])('rechaza %s', (e) =>
     expect(isValidEmail(e)).toBe(false),
   )
+})
+
+describe('protección contra fuerza bruta', () => {
+  it('los códigos son de 8 dígitos por defecto', () => {
+    expect(p.otpDigits).toBe(8)
+    expect(isWellFormedCode('04291736', p)).toBe(true)
+    for (const bad of ['', '0429173', '042917360', '0429173a', '0429 173', '-0429173', '4.291736']) {
+      expect(isWellFormedCode(bad, p)).toBe(false)
+    }
+  })
+
+  it('el presupuesto de fallos por email se agota a los 10, sumando todos sus códigos', () => {
+    expect(isEmailFailureBudgetSpent(9, p)).toBe(false)
+    expect(isEmailFailureBudgetSpent(10, p)).toBe(true)
+  })
+
+  it('límites por IP: 20 fallos por hora y 20 pedidos por ventana', () => {
+    expect(isIpFailureBudgetSpent(19, p)).toBe(false)
+    expect(isIpFailureBudgetSpent(20, p)).toBe(true)
+    expect(isIpRateLimited(19, p)).toBe(false)
+    expect(isIpRateLimited(20, p)).toBe(true)
+  })
+
+  it('la ventana de fallos es de una hora', () => {
+    expect(failureWindowStart(T).toISOString()).toBe('2026-03-01T11:00:00.000Z')
+  })
+
+  it('probabilidad de acertar por fuerza bruta: despreciable por email y por día', () => {
+    const guessesPerDay = p.emailFailuresPerHour * 24
+    const odds = guessesPerDay / 10 ** p.otpDigits
+    expect(odds).toBeLessThan(1e-5) // < 0,001 % por día contra un email
+  })
 })

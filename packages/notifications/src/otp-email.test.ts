@@ -31,4 +31,35 @@ describe('renderOtpEmail', () => {
     expect(m.subject).not.toMatch(/[\r\n]/)
     expect(m.subject).toContain('Estudio Bcc: victima@x.com')
   })
+
+  describe('correo de registro (verificación del correo)', () => {
+    const reg = { ...base, purpose: 'register' as const, fullName: 'Valeria Real' }
+
+    it('explica que alguien crea una cuenta a ese nombre y que si no fue el destinatario no pasa nada', () => {
+      const m = renderOtpEmail(reg)
+      expect(m.subject).toBe('042917 es tu código para verificar tu correo en PilatesBO')
+      for (const body of [m.text, m.html]) {
+        expect(body).toContain('a nombre de')
+        expect(body).toContain('Valeria Real')
+        expect(body).toContain('no se creará ninguna cuenta')
+      }
+    })
+
+    it('no menciona "acceso a tu cuenta" (todavía no existe cuenta)', () => {
+      expect(renderOtpEmail(reg).text).not.toContain('nadie puede entrar a tu cuenta')
+    })
+
+    it('escapa el nombre de la persona en el HTML y no deja inyectar cabeceras', () => {
+      const m = renderOtpEmail({ ...reg, fullName: '<script>x</script>\r\nBcc: a@b.c' })
+      expect(m.html).not.toContain('<script>')
+      expect(m.html).toContain('&lt;script&gt;')
+      expect(m.subject).not.toMatch(/[\r\n]/)
+      expect(m.text).not.toMatch(/\r/)
+    })
+
+    it('sin nombre, igual funciona', () => {
+      const m = renderOtpEmail({ ...base, purpose: 'register' })
+      expect(m.text).toContain('Alguien está creando una cuenta en PilatesBO con este correo')
+    })
+  })
 })
