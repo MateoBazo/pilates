@@ -537,3 +537,11 @@ Reglas del loop:
 - Pagos Bolivia: [Libélula (plugin WHMCS)](https://marketplace.whmcs.com/product/7911-libelulabo), [Livees Checkout](https://wordpress.org/plugins/livees-checkout/), [ASFI sobre QR](https://asfi.gob.bo/sites/default/files/2025-07/El%20uso%20del%20QR%20ha%20dinamizado%20el%20sistema%20de%20pagos%20en%20Bolivia.pdf), [BCB sobre pasarelas](https://internetbolivia.org/file/2023/06/E-commerce-y-la-regulacion-de-pagos-digitales-en-Bolivia.pdf).
 - Facturación Bolivia: [Edicom](https://edicomgroup.com/es/blog/como-es-la-factura-electronica-en-bolivia), [Portal ERP](https://portalerp.com/latam/noticia/bolivia-amplia-plazo-para-implementar-la-facturacion-electronica), [SIN RND 102600000025](https://www.impuestos.gob.bo/wp-content/uploads/2026/07/RND-102600000025.pdf).
 - Limitaciones: gran parte son blogs de industria o de proveedores, no documentación oficial. No hallé APIs públicas de QR Simple/Libélula, y las fuentes sobre plazos SIAT se contradicen: ambos puntos están marcados ⚠️ para verificar.
+
+## 17. Capa web (Fase 4b)
+- **Next.js (App Router) + Tailwind**, `apps/web`. Mutaciones por *server actions* (Next rechaza las peticiones cuyo `Origin` no coincide con el `Host`: defensa CSRF), más cookie `SameSite=Lax`.
+- **Sesión**: cookie opaca `HttpOnly`; en producción `Secure` y prefijo `__Host-`. El token nunca llega al JavaScript de la página.
+- **IP del cliente**: solo se confía en `X-Forwarded-For`/`X-Real-IP` con `TRUST_PROXY=true` (detrás de nuestro proxy) y se toma la entrada de la derecha. Sin proxy de confianza no hay IP y rigen los límites por correo.
+- **Cabeceras**: `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `COOP`. Pendiente: CSP estricta con nonces (revisar antes del piloto).
+- **Idempotencia en la UI**: cada pantalla de reserva genera su clave; un doble clic reserva una sola vez.
+- **E2E obligatorio** para los flujos de dinero y de acceso; los tests no se apoyan en datos compartidos.

@@ -5,7 +5,14 @@
     "composite": false,
     "declaration": false,
     "types": ["node"],
-    "allowImportingTsExtensions": false
+    "allowImportingTsExtensions": false,
+    "lib": ["ES2023", "DOM"]
   },
-  "include": ["packages/*/src/**/*.ts", "studios/**/*.ts", "scripts/**/*.ts"]
+  "include": [
+    "packages/*/src/**/*.ts",
+    "studios/**/*.ts",
+    "scripts/**/*.ts",
+    "e2e/**/*.ts",
+    "playwright.config.ts"
+  ]
 }

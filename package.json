@@ -17,19 +17,28 @@
     "studio:check": "tsx scripts/studio.ts check",
     "studio:setup": "tsx scripts/studio.ts setup",
     "test:studios": "vitest run --project studios",
-    "studio:owner": "tsx scripts/studio.ts owner"
+    "studio:owner": "tsx scripts/studio.ts owner",
+    "local:up": "tsx scripts/local.ts up",
+    "local:seed": "tsx scripts/local.ts seed",
+    "local:down": "tsx scripts/local.ts down",
+    "local:reset": "tsx scripts/local.ts reset",
+    "dev": "pnpm --filter @pilates/web dev",
+    "build:web": "pnpm --filter @pilates/web build",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
+    "@pilates/api": "workspace:*",
+    "@pilates/db": "workspace:*",
+    "@pilates/domain": "workspace:*",
+    "@pilates/notifications": "workspace:*",
+    "@pilates/studio": "workspace:*",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^5.1.2",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2",
-    "@pilates/studio": "workspace:*",
-    "@pilates/db": "workspace:*",
-    "@pilates/notifications": "workspace:*",
-    "@pilates/api": "workspace:*"
+    "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@12.30.1"
 }
