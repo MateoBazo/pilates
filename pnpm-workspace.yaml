@@ -1,3 +1,10 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# Scripts de build de dependencias: se rechazan explícitamente (son módulos nativos opcionales
+# de ssh2/protobufjs que usa testcontainers; no los necesitamos).
+allowBuilds:
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
