@@ -2,7 +2,8 @@
  * Interfaz de notificaciones (STANDARDS §3.2). El dominio no sabe si el aviso sale por email,
  * WhatsApp o consola: el proveedor real se conecta como un adaptador más (decisión C pendiente).
  */
-export type OtpPurpose = 'login' | 'register'
+/** `register`: verificar el correo al crear la cuenta. `reset`: crear o restablecer la contraseña. */
+export type OtpPurpose = 'register' | 'reset'
 
 export interface OtpContext {
   purpose: OtpPurpose
@@ -21,7 +22,7 @@ export function consoleNotifier(): Notifier {
       if (process.env.NODE_ENV === 'production') {
         throw new Error('consoleNotifier no puede usarse en producción: configura un proveedor real de email')
       }
-      process.stdout.write(`[DEV] código (${context?.purpose ?? 'login'}) para ${to}: ${code}\n`)
+      process.stdout.write(`[DEV] código (${context?.purpose ?? 'reset'}) para ${to}: ${code}\n`)
     },
   }
 }
@@ -37,7 +38,7 @@ export function memoryNotifier(): MemoryNotifier {
   const sent: Array<{ to: string; code: string; context: OtpContext }> = []
   return {
     sent,
-    async sendOtp(to, code, context = { purpose: 'login' }) {
+    async sendOtp(to, code, context = { purpose: 'reset' }) {
       sent.push({ to, code, context })
     },
     lastCodeFor(to) {

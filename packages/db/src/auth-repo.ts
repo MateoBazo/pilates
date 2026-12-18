@@ -1,6 +1,8 @@
 import type { Role } from '@pilates/domain'
 import type { Db } from './repo'
 
+export type ChallengePurpose = 'register' | 'reset'
+
 export interface UserRow {
   id: string
   email: string
@@ -38,6 +40,20 @@ export async function findUserByEmail(tx: Db, email: string): Promise<UserRow | 
   return r ? toUser(r) : null
 }
 
+/** Lo necesario para validar una contraseña. Aparte de `findUserByEmail` para que el hash no circule por todos lados. */
+export async function findCredentialsByEmail(
+  tx: Db,
+  email: string,
+): Promise<{ user: UserRow; passwordHash: string | null } | null> {
+  const [r] = await tx<(RawUser & { password_hash: string | null })[]>`
+    select ${tx.unsafe(userCols)}, password_hash from app_user where email = ${email}`
+  return r ? { user: toUser(r), passwordHash: r.password_hash } : null
+}
+
+export async function setPasswordHash(tx: Db, userId: string, hash: string): Promise<void> {
+  await tx`update app_user set password_hash = ${hash} where id = ${userId}`
+}
+
 export async function findUserById(tx: Db, id: string): Promise<UserRow | null> {
   const [r] = await tx<RawUser[]>`select ${tx.unsafe(userCols)} from app_user where id = ${id}`
   return r ? toUser(r) : null
@@ -62,7 +78,7 @@ export async function countUsersWithRole(tx: Db, role: Role): Promise<number> {
 
 export interface ChallengeRow {
   id: string
-  purpose: 'login' | 'register'
+  purpose: ChallengePurpose
   codeHash: string
   expiresAt: Date
   attempts: number
@@ -83,7 +99,7 @@ export async function insertChallenge(
     codeHash: string
     expiresAt: Date
     createdAt: Date
-    purpose: 'login' | 'register'
+    purpose: ChallengePurpose
   },
 ): Promise<void> {
   await tx`insert into otp_challenge (id, email, code_hash, expires_at, created_at, purpose)
@@ -95,7 +111,7 @@ export async function lockLatestChallenge(tx: Db, email: string): Promise<Challe
   const [r] = await tx<
     {
       id: string
-      purpose: 'login' | 'register'
+      purpose: ChallengePurpose
       code_hash: string
       expires_at: Date
       attempts: number
@@ -157,12 +173,11 @@ export async function revokeUserSessions(tx: Db, userId: string, at: Date): Prom
 
 // ───────────── verificación de correo y límites acumulados (migración 0003) ─────────────
 
-export type ChallengePurpose = 'login' | 'register'
-
 export interface PendingRegistration {
   email: string
   fullName: string
   phone: string
+  passwordHash: string
   consentAt: Date
   expiresAt: Date
 }
@@ -173,38 +188,49 @@ export async function upsertPendingRegistration(
   p: PendingRegistration & { createdAt: Date },
 ): Promise<void> {
   await tx`
-    insert into pending_registration (email, full_name, phone, consent_at, expires_at, created_at)
-    values (${p.email}, ${p.fullName}, ${p.phone}, ${p.consentAt}, ${p.expiresAt}, ${p.createdAt})
+    insert into pending_registration (email, full_name, phone, password_hash, consent_at, expires_at, created_at)
+    values (${p.email}, ${p.fullName}, ${p.phone}, ${p.passwordHash}, ${p.consentAt}, ${p.expiresAt}, ${p.createdAt})
     on conflict (email) do update set full_name = excluded.full_name, phone = excluded.phone,
+      password_hash = excluded.password_hash,
       consent_at = excluded.consent_at, expires_at = excluded.expires_at, created_at = excluded.created_at`
 }
 
 export async function takePendingRegistration(tx: Db, email: string): Promise<PendingRegistration | null> {
   const [r] = await tx<
-    { email: string; full_name: string; phone: string; consent_at: Date; expires_at: Date }[]
+    {
+      email: string
+      full_name: string
+      phone: string
+      password_hash: string
+      consent_at: Date
+      expires_at: Date
+    }[]
   >`delete from pending_registration where email = ${email}
-    returning email, full_name, phone, consent_at, expires_at`
+    returning email, full_name, phone, password_hash, consent_at, expires_at`
   return r
     ? {
         email: r.email,
         fullName: r.full_name,
         phone: r.phone,
+        passwordHash: r.password_hash,
         consentAt: r.consent_at,
         expiresAt: r.expires_at,
       }
     : null
 }
 
+export type AttemptKind = 'request' | 'verify_fail' | 'login_fail'
+
 export async function recordAttempt(
   tx: Db,
-  a: { kind: 'request' | 'verify_fail'; email: string; ip: string | null; at: Date },
+  a: { kind: AttemptKind; email: string; ip: string | null; at: Date },
 ): Promise<void> {
   await tx`insert into auth_attempt (kind, email, ip, at) values (${a.kind}, ${a.email}, ${a.ip}, ${a.at})`
 }
 
 export async function countAttemptsByEmail(
   tx: Db,
-  kind: 'request' | 'verify_fail',
+  kind: AttemptKind,
   email: string,
   since: Date,
 ): Promise<number> {
@@ -213,12 +239,7 @@ export async function countAttemptsByEmail(
   return r?.n ?? 0
 }
 
-export async function countAttemptsByIp(
-  tx: Db,
-  kind: 'request' | 'verify_fail',
-  ip: string,
-  since: Date,
-): Promise<number> {
+export async function countAttemptsByIp(tx: Db, kind: AttemptKind, ip: string, since: Date): Promise<number> {
   const [r] = await tx<{ n: number }[]>`
     select count(*)::int as n from auth_attempt where kind = ${kind} and ip = ${ip} and at > ${since}`
   return r?.n ?? 0
@@ -236,12 +257,18 @@ export async function insertVerifiedCustomerUser(
     email: string
     fullName: string
     phone: string
+    passwordHash: string
     consentAt: Date
     verifiedAt: Date
   },
 ): Promise<void> {
   await tx`insert into customer (id, full_name, phone, email, consent_at)
            values (${v.customerId}, ${v.fullName}, ${v.phone}, ${v.email}, ${v.consentAt})`
-  await tx`insert into app_user (id, email, full_name, role, customer_id, email_verified_at)
-           values (${v.userId}, ${v.email}, ${v.fullName}, 'customer', ${v.customerId}, ${v.verifiedAt})`
+  await tx`insert into app_user (id, email, full_name, role, customer_id, email_verified_at, password_hash)
+           values (${v.userId}, ${v.email}, ${v.fullName}, 'customer', ${v.customerId}, ${v.verifiedAt}, ${v.passwordHash})`
+}
+
+/** Tras restablecer la contraseña con el correo probado, el dueño legítimo recupera el acceso sin esperar. */
+export async function clearAttempts(tx: Db, kind: AttemptKind, email: string): Promise<void> {
+  await tx`delete from auth_attempt where kind = ${kind} and email = ${email}`
 }

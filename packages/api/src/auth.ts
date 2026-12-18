@@ -1,11 +1,13 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import {
   bumpChallengeAttempts,
+  clearAttempts,
   consumeChallenge,
   countAttemptsByEmail,
   countAttemptsByIp,
   countChallengesSince,
   countUsersWithRole,
+  findCredentialsByEmail,
   findSessionByTokenHash,
   findUserByEmail,
   findUserById,
@@ -20,6 +22,7 @@ import {
   revokeSessionByTokenHash,
   revokeUserSessions,
   type Sql,
+  setPasswordHash,
   setUserActive,
   takePendingRegistration,
   upsertPendingRegistration,
@@ -27,6 +30,7 @@ import {
 import {
   type Actor,
   type AuthPolicy,
+  assertStrongPassword,
   type Clock,
   canAssignRole,
   challengeExpiry,
@@ -48,6 +52,7 @@ import {
   sessionExpiry,
 } from '@pilates/domain'
 import type { Notifier, OtpContext } from '@pilates/notifications'
+import { burnPasswordCheck, hashPassword, type PasswordCost, verifyPassword } from './password'
 
 export interface AuthDeps {
   sql: Sql
@@ -59,6 +64,8 @@ export interface AuthDeps {
   newId?: () => string
   /** Generador de códigos. Por defecto: aleatorio criptográfico con ceros a la izquierda. Solo se cambia en tests. */
   generateCode?: () => string
+  /** Costo del hash de contraseñas. Por defecto el recomendado; solo los tests lo bajan para ir rápido. */
+  passwordCost?: PasswordCost
   /**
    * Se llama si el envío del código falla. El usuario NO ve el error (hacerlo revelaría qué emails
    * existen cuando el correo está caído); el operador sí debe verlo: conéctalo al log de errores.
@@ -114,7 +121,7 @@ async function issueChallenge(
   tx: Tx,
   deps: AuthDeps,
   email: string,
-  purpose: 'login' | 'register',
+  purpose: 'register' | 'reset',
   ip: string | null,
 ): Promise<{ code: string; expiresAt: Date }> {
   const now = deps.clock.now()
@@ -153,41 +160,119 @@ async function deliver(deps: AuthDeps, to: string, code: string, context: OtpCon
   }
 }
 
-// ───────────────────────────── pedir código de ingreso ─────────────────────────────
+// ───────────────────────────── piezas comunes ─────────────────────────────
+
+const badCredentials = () => new DomainError('AUTH_INVALID_CREDENTIALS', 'Correo o contraseña incorrectos')
+const loginLocked = () =>
+  new DomainError(
+    'AUTH_LOGIN_LOCKED',
+    'Demasiados intentos fallidos. Espera un rato o restablece tu contraseña',
+  )
+
+/** Longitud máxima que se procesa: evita que una contraseña gigante nos haga trabajar de más. */
+const MAX_PASSWORD_INPUT = 1024
+
+export interface LoginResult {
+  /** Token opaco para la cookie httpOnly. Se muestra UNA vez: en la base solo queda su hash. */
+  token: string
+  expiresAt: Date
+  actor: Actor
+}
+
+type Redeem = { kind: 'ok' } | { kind: 'bad' } | { kind: 'locked' }
+
+/**
+ * Canjea el código más reciente del email para un PROPÓSITO concreto. Debe llamarse dentro de una
+ * transacción con el email ya bloqueado. No lanza: devuelve el veredicto para que los fallos PERSISTAN.
+ *
+ * Defensas contra obtener el código por fuerza bruta:
+ * 1. 8 dígitos, vigencia 10 min, un solo uso, 5 intentos por código.
+ * 2. Presupuesto ACUMULADO de fallos por email (10/hora): pedir códigos nuevos no reinicia los intentos.
+ * 3. Presupuesto de fallos por IP (20/hora): frena a quien prueba contra muchos emails.
+ * 4. Con el presupuesto agotado ni siquiera se evalúa el código (el atacante no obtiene señal alguna).
+ * 5. Un código de un propósito no sirve para otro (verificar correo ≠ restablecer contraseña).
+ */
+async function redeemCode(
+  tx: Tx,
+  deps: AuthDeps,
+  email: string,
+  code: string,
+  purpose: 'register' | 'reset',
+  ip: string | null,
+  now: Date,
+): Promise<Redeem> {
+  const policy = policyOf(deps)
+  const since = failureWindowStart(now)
+  if (isEmailFailureBudgetSpent(await countAttemptsByEmail(tx, 'verify_fail', email, since), policy)) {
+    return { kind: 'locked' }
+  }
+  if (ip && isIpFailureBudgetSpent(await countAttemptsByIp(tx, 'verify_fail', ip, since), policy)) {
+    return { kind: 'locked' }
+  }
+  const fail = async (): Promise<Redeem> => {
+    await recordAttempt(tx, { kind: 'verify_fail', email, ip, at: now })
+    return { kind: 'bad' }
+  }
+
+  const challenge = await lockLatestChallenge(tx, email)
+  if (!challenge) return fail()
+  const state = challengeState(challenge, now, policy)
+  if (state === 'locked') return { kind: 'locked' }
+  if (state !== 'usable' || challenge.purpose !== purpose) return fail()
+
+  const matches =
+    isWellFormedCode(code, policy) &&
+    safeEqualHex(hashCode(deps.secret, challenge.id, code), challenge.codeHash)
+  if (!matches) {
+    await bumpChallengeAttempts(tx, challenge.id)
+    return fail()
+  }
+  await consumeChallenge(tx, challenge.id, now)
+  return { kind: 'ok' }
+}
+
+async function openSession(
+  tx: Tx,
+  deps: Pick<AuthDeps, 'newId' | 'policy'>,
+  user: { id: string; role: Role; customerId: string | null },
+  now: Date,
+): Promise<LoginResult> {
+  const token = randomBytes(32).toString('base64url')
+  const expiresAt = sessionExpiry(now, policyOf(deps as AuthDeps))
+  await insertSession(tx, {
+    id: idOf(deps)(),
+    userId: user.id,
+    tokenHash: hashToken(token),
+    expiresAt,
+    createdAt: now,
+  })
+  return {
+    token,
+    expiresAt,
+    actor: { userId: user.id, role: user.role, customerId: user.customerId ?? undefined },
+  }
+}
+
+const hashNew = (deps: AuthDeps, password: string) => hashPassword(password, deps.passwordCost)
+
+const throwFor = (r: Exclude<Redeem, { kind: 'ok' }>): never => {
+  if (r.kind === 'locked') {
+    throw new DomainError('AUTH_CODE_LOCKED', 'Demasiados intentos. Espera un rato o pide un código nuevo')
+  }
+  throw badCode()
+}
+
+// ───────────────────────────── registro (verifica el correo) ─────────────────────────────
 
 export interface CodeRequestResult {
   status: 'code_sent'
 }
 
-/**
- * Pide un código de ingreso para una cuenta existente. NO revela si el email existe: responde igual
- * en ambos casos y los límites se aplican por email e IP aunque no exista usuario.
- */
-export async function requestLoginCode(
-  deps: AuthDeps,
-  rawEmail: string,
-  client: ClientInfo = {},
-): Promise<CodeRequestResult> {
-  assertSecret(deps.secret)
-  const email = normalizeEmail(rawEmail)
-  if (!isValidEmail(email)) throw invalidInput('Email inválido')
-
-  const toSend = await deps.sql.begin(async (tx) => {
-    await lockEmail(tx, email)
-    const { code } = await issueChallenge(tx, deps, email, 'login', normalizeIp(client.ip))
-    const user = await findUserByEmail(tx, email)
-    return user?.active ? code : null
-  })
-  if (toSend !== null) await deliver(deps, email, toSend, { purpose: 'login' })
-  return { status: 'code_sent' }
-}
-
-// ───────────────────────────── registro con verificación de correo ─────────────────────────────
-
 export interface RegisterCustomerInput {
   email: string
   fullName: string
   phone: string
+  password: string
   /** El cliente aceptó la política de privacidad y los términos. */
   consent: boolean
 }
@@ -195,12 +280,12 @@ export interface RegisterCustomerInput {
 const phoneRe = /^\+?\d{7,15}$/
 
 /**
- * Inicia el registro. **No crea ninguna cuenta**: guarda los datos como registro pendiente y envía un
- * código al correo. La cuenta nace solo cuando quien tiene ese correo ingresa el código
- * (`verifyLoginCode`), así nadie puede registrar el email de otra persona con datos falsos.
+ * Inicia el registro. **No crea ninguna cuenta**: guarda los datos (con la contraseña ya hasheada) como
+ * registro pendiente y envía un código al correo. La cuenta nace solo cuando quien tiene ese correo
+ * ingresa el código (`completeRegistration`), así nadie puede registrar el email de otra persona.
  *
- * Si el email ya tiene cuenta, no se crea nada y se envía un código de ingreso (respuesta idéntica,
- * sin filtrar qué emails existen). Un nuevo intento sobre el mismo email reemplaza al anterior.
+ * Si el email ya tiene cuenta no se crea nada: se envía un código de restablecer contraseña (la respuesta
+ * es idéntica, sin filtrar qué emails existen). Un nuevo intento sobre el mismo email reemplaza al anterior.
  */
 export async function registerCustomer(
   deps: AuthDeps,
@@ -217,6 +302,9 @@ export async function registerCustomer(
   if (input.consent !== true) {
     throw new DomainError('AUTH_CONSENT_REQUIRED', 'Debes aceptar la política de privacidad para registrarte')
   }
+  assertStrongPassword(input.password, { email, fullName })
+  // Se hashea SIEMPRE (exista o no la cuenta) para que la respuesta no tarde distinto.
+  const passwordHash = await hashNew(deps, input.password)
 
   const now = deps.clock.now()
   const ip = normalizeIp(client.ip)
@@ -224,39 +312,30 @@ export async function registerCustomer(
     await lockEmail(tx, email)
     const existing = await findUserByEmail(tx, email)
     if (existing) {
-      const { code } = await issueChallenge(tx, deps, email, 'login', ip)
-      return existing.active ? { code, context: { purpose: 'login' } } : null
+      const { code } = await issueChallenge(tx, deps, email, 'reset', ip)
+      return existing.active ? { code, context: { purpose: 'reset' } } : null
     }
     const { code, expiresAt } = await issueChallenge(tx, deps, email, 'register', ip)
-    await upsertPendingRegistration(tx, { email, fullName, phone, consentAt: now, expiresAt, createdAt: now })
+    await upsertPendingRegistration(tx, {
+      email,
+      fullName,
+      phone,
+      passwordHash,
+      consentAt: now,
+      expiresAt,
+      createdAt: now,
+    })
     return { code, context: { purpose: 'register', fullName } }
   })
   if (toSend) await deliver(deps, email, toSend.code, toSend.context)
   return { status: 'code_sent' }
 }
 
-// ───────────────────────────── verificar código → sesión ─────────────────────────────
-
-export interface LoginResult {
-  /** Token opaco para la cookie httpOnly. Se muestra UNA vez: en la base solo queda su hash. */
-  token: string
-  expiresAt: Date
-  actor: Actor
-}
-
-type Verification = { kind: 'ok'; result: LoginResult } | { kind: 'bad' } | { kind: 'locked' }
-
 /**
- * Canjea un código. Sirve para ingresar y para completar un registro (si el código era de registro,
- * aquí recién se crea la cuenta, ya con el correo verificado, y se abre la sesión).
- *
- * Defensas contra obtener el código por fuerza bruta:
- * 1. 8 dígitos, vigencia 10 min, un solo uso, 5 intentos por código.
- * 2. Presupuesto ACUMULADO de fallos por email (10/hora): pedir códigos nuevos no reinicia los intentos.
- * 3. Presupuesto de fallos por IP (20/hora): frena a quien prueba contra muchos emails.
- * 4. Con el presupuesto agotado ni siquiera se evalúa el código (el atacante no obtiene señal alguna).
+ * Canjea el código de verificación del registro. Recién aquí nace la cuenta (con el correo verificado, el
+ * consentimiento y la contraseña elegida) y se abre la sesión.
  */
-export async function verifyLoginCode(
+export async function completeRegistration(
   deps: AuthDeps,
   rawEmail: string,
   code: string,
@@ -265,89 +344,155 @@ export async function verifyLoginCode(
   assertSecret(deps.secret)
   const email = normalizeEmail(rawEmail)
   const now = deps.clock.now()
-  const policy = policyOf(deps)
   const ip = normalizeIp(client.ip)
 
-  // Los fallos deben PERSISTIR: por eso la transacción no lanza, devuelve el veredicto.
-  const outcome = await deps.sql.begin(async (tx): Promise<Verification> => {
+  const outcome = await deps.sql.begin(async (tx): Promise<{ kind: 'ok'; result: LoginResult } | Redeem> => {
     await lockEmail(tx, email)
-    const since = failureWindowStart(now)
+    const redeemed = await redeemCode(tx, deps, email, code, 'register', ip, now)
+    if (redeemed.kind !== 'ok') return redeemed
 
-    if (isEmailFailureBudgetSpent(await countAttemptsByEmail(tx, 'verify_fail', email, since), policy)) {
-      return { kind: 'locked' }
-    }
-    if (ip && isIpFailureBudgetSpent(await countAttemptsByIp(tx, 'verify_fail', ip, since), policy)) {
-      return { kind: 'locked' }
-    }
-
-    const fail = async (): Promise<Verification> => {
+    const pending = await takePendingRegistration(tx, email)
+    if (!pending || now.getTime() >= pending.expiresAt.getTime() || (await findUserByEmail(tx, email))) {
       await recordAttempt(tx, { kind: 'verify_fail', email, ip, at: now })
       return { kind: 'bad' }
     }
-
-    const challenge = await lockLatestChallenge(tx, email)
-    if (!challenge) return fail()
-
-    const state = challengeState(challenge, now, policy)
-    if (state === 'locked') return { kind: 'locked' }
-    if (state !== 'usable') return fail()
-
-    const matches =
-      isWellFormedCode(code, policy) &&
-      safeEqualHex(hashCode(deps.secret, challenge.id, code), challenge.codeHash)
-    if (!matches) {
-      await bumpChallengeAttempts(tx, challenge.id)
-      return fail()
-    }
-
-    await consumeChallenge(tx, challenge.id, now)
-
-    let user = await findUserByEmail(tx, email)
-    if (challenge.purpose === 'register' && !user) {
-      // El correo quedó probado: recién ahora nace la cuenta, con los datos del registro pendiente.
-      const pending = await takePendingRegistration(tx, email)
-      if (!pending || now.getTime() >= pending.expiresAt.getTime()) return fail()
-      const newId = idOf(deps)
-      const customerId = newId()
-      const userId = newId()
-      await insertVerifiedCustomerUser(tx, {
-        customerId,
-        userId,
-        email,
-        fullName: pending.fullName,
-        phone: pending.phone,
-        consentAt: pending.consentAt,
-        verifiedAt: now,
-      })
-      user = { id: userId, email, fullName: pending.fullName, role: 'customer', customerId, active: true }
-    }
-    if (!user?.active) return fail()
-    await markEmailVerified(tx, user.id, now)
-
-    const token = randomBytes(32).toString('base64url')
-    const expiresAt = sessionExpiry(now, policy)
-    await insertSession(tx, {
-      id: idOf(deps)(),
-      userId: user.id,
-      tokenHash: hashToken(token),
-      expiresAt,
-      createdAt: now,
+    const newId = idOf(deps)
+    const customerId = newId()
+    const userId = newId()
+    await insertVerifiedCustomerUser(tx, {
+      customerId,
+      userId,
+      email,
+      fullName: pending.fullName,
+      phone: pending.phone,
+      passwordHash: pending.passwordHash,
+      consentAt: pending.consentAt,
+      verifiedAt: now,
     })
     return {
       kind: 'ok',
-      result: {
-        token,
-        expiresAt,
-        actor: { userId: user.id, role: user.role, customerId: user.customerId ?? undefined },
-      },
+      result: await openSession(tx, deps, { id: userId, role: 'customer', customerId }, now),
     }
   })
+  if (outcome.kind === 'ok') return (outcome as { kind: 'ok'; result: LoginResult }).result
+  return throwFor(outcome as Exclude<Redeem, { kind: 'ok' }>)
+}
 
-  if (outcome.kind === 'ok') return outcome.result
-  if (outcome.kind === 'locked') {
-    throw new DomainError('AUTH_CODE_LOCKED', 'Demasiados intentos. Espera un rato o pide un código nuevo')
-  }
-  throw badCode()
+// ───────────────────────────── ingreso con contraseña ─────────────────────────────
+
+/**
+ * Ingresa con correo y contraseña. Defensas:
+ * - Mismo error y mismo tiempo si el correo no existe, no tiene contraseña, está inactivo o la clave falla.
+ * - Presupuesto de fallos por email (10/hora) y por IP (20/hora): con el presupuesto agotado ni la
+ *   contraseña correcta se evalúa, así el límite no sirve de oráculo.
+ * - El email queda bloqueado durante la verificación: diez intentos en paralelo no pasan el presupuesto.
+ * - La contraseña nunca se registra ni se devuelve en errores.
+ */
+export async function login(
+  deps: AuthDeps,
+  rawEmail: string,
+  password: string,
+  client: ClientInfo = {},
+): Promise<LoginResult> {
+  assertSecret(deps.secret)
+  const email = normalizeEmail(rawEmail)
+  const now = deps.clock.now()
+  const policy = policyOf(deps)
+  const ip = normalizeIp(client.ip)
+  const usable = typeof password === 'string' && password.length > 0 && password.length <= MAX_PASSWORD_INPUT
+
+  const outcome = await deps.sql.begin(
+    async (tx): Promise<{ kind: 'ok'; result: LoginResult } | { kind: 'bad' } | { kind: 'locked' }> => {
+      await lockEmail(tx, email)
+      const since = failureWindowStart(now)
+      if (isEmailFailureBudgetSpent(await countAttemptsByEmail(tx, 'login_fail', email, since), policy)) {
+        return { kind: 'locked' }
+      }
+      if (ip && isIpFailureBudgetSpent(await countAttemptsByIp(tx, 'login_fail', ip, since), policy)) {
+        return { kind: 'locked' }
+      }
+
+      const creds = isValidEmail(email) ? await findCredentialsByEmail(tx, email) : null
+      let good = false
+      if (usable && creds?.passwordHash) good = await verifyPassword(password, creds.passwordHash)
+      else await burnPasswordCheck(usable ? password : '', deps.passwordCost)
+
+      if (!good || !creds?.user.active) {
+        await recordAttempt(tx, { kind: 'login_fail', email, ip, at: now })
+        return { kind: 'bad' }
+      }
+      return { kind: 'ok', result: await openSession(tx, deps, creds.user, now) }
+    },
+  )
+
+  if (outcome.kind === 'ok') return (outcome as { kind: 'ok'; result: LoginResult }).result
+  if (outcome.kind === 'locked') throw loginLocked()
+  throw badCredentials()
+}
+
+// ───────────────────────────── crear / restablecer contraseña ─────────────────────────────
+
+/**
+ * Pide un código para crear o restablecer la contraseña (también es como el equipo, creado sin contraseña,
+ * la define por primera vez). NO revela si el email existe: responde igual y aplica los límites siempre.
+ */
+export async function requestPasswordReset(
+  deps: AuthDeps,
+  rawEmail: string,
+  client: ClientInfo = {},
+): Promise<CodeRequestResult> {
+  assertSecret(deps.secret)
+  const email = normalizeEmail(rawEmail)
+  if (!isValidEmail(email)) throw invalidInput('Email inválido')
+
+  const toSend = await deps.sql.begin(async (tx) => {
+    await lockEmail(tx, email)
+    const { code } = await issueChallenge(tx, deps, email, 'reset', normalizeIp(client.ip))
+    const user = await findUserByEmail(tx, email)
+    return user?.active ? code : null
+  })
+  if (toSend !== null) await deliver(deps, email, toSend, { purpose: 'reset' })
+  return { status: 'code_sent' }
+}
+
+/**
+ * Cambia la contraseña con el código del correo. Al lograrlo: el correo queda verificado, se CIERRAN todas
+ * las sesiones anteriores (si alguien tenía la cuenta, lo expulsa), se perdona el bloqueo por intentos
+ * fallidos (quien controla el correo es el dueño) y se abre una sesión nueva.
+ */
+export async function resetPassword(
+  deps: AuthDeps,
+  rawEmail: string,
+  code: string,
+  newPassword: string,
+  client: ClientInfo = {},
+): Promise<LoginResult> {
+  assertSecret(deps.secret)
+  const email = normalizeEmail(rawEmail)
+  // La contraseña se valida ANTES de gastar el código: una contraseña floja no debe quemar el único intento.
+  assertStrongPassword(newPassword, { email })
+  const passwordHash = await hashNew(deps, newPassword)
+  const now = deps.clock.now()
+  const ip = normalizeIp(client.ip)
+
+  const outcome = await deps.sql.begin(async (tx): Promise<{ kind: 'ok'; result: LoginResult } | Redeem> => {
+    await lockEmail(tx, email)
+    const redeemed = await redeemCode(tx, deps, email, code, 'reset', ip, now)
+    if (redeemed.kind !== 'ok') return redeemed
+
+    const user = await findUserByEmail(tx, email)
+    if (!user?.active) {
+      await recordAttempt(tx, { kind: 'verify_fail', email, ip, at: now })
+      return { kind: 'bad' }
+    }
+    await setPasswordHash(tx, user.id, passwordHash)
+    await markEmailVerified(tx, user.id, now)
+    await revokeUserSessions(tx, user.id, now)
+    await clearAttempts(tx, 'login_fail', email)
+    return { kind: 'ok', result: await openSession(tx, deps, user, now) }
+  })
+  if (outcome.kind === 'ok') return (outcome as { kind: 'ok'; result: LoginResult }).result
+  return throwFor(outcome as Exclude<Redeem, { kind: 'ok' }>)
 }
 
 // ───────────────────────────── sesión ─────────────────────────────

@@ -6,12 +6,19 @@ describe('renderOtpEmail', () => {
 
   it('pone el código en el asunto, el texto y el HTML, con la vigencia', () => {
     const m = renderOtpEmail(base)
-    expect(m.subject).toBe('042917 es tu código de acceso a PilatesBO')
+    expect(m.subject).toBe('042917 es tu código para restablecer tu contraseña de PilatesBO')
     for (const body of [m.text, m.html]) {
       expect(body).toContain('042917')
       expect(body).toContain('10 minutos')
       expect(body).toContain('PilatesBO')
     }
+  })
+
+  it('el correo de restablecer dice que la contraseña no cambia sin el código', () => {
+    const m = renderOtpEmail({ ...base, purpose: 'reset' })
+    expect(m.text).toContain('tu contraseña no cambia sin este código')
+    expect(m.text).toMatch(/crear o restablecer la contraseña/)
+    expect(m.html).toMatch(/crear o restablecer la contraseña/)
   })
 
   it('advierte que no se comparta y no incluye enlaces (nada que suplantar)', () => {
@@ -45,8 +52,8 @@ describe('renderOtpEmail', () => {
       }
     })
 
-    it('no menciona "acceso a tu cuenta" (todavía no existe cuenta)', () => {
-      expect(renderOtpEmail(reg).text).not.toContain('nadie puede entrar a tu cuenta')
+    it('no habla de restablecer una contraseña (todavía no existe cuenta)', () => {
+      expect(renderOtpEmail(reg).text).not.toMatch(/restablecer/i)
     })
 
     it('escapa el nombre de la persona en el HTML y no deja inyectar cabeceras', () => {
