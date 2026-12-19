@@ -40,12 +40,12 @@ test('sin sesión: los horarios se ven, avisan que hace falta cuenta y cada clas
   const id = await createClass()
   await page.goto('/')
   await expect(page.getByText('Para reservar necesitas una cuenta')).toBeVisible()
-  const card = page.locator(`a[href="/ingresar"]`).filter({ hasText: 'Reformer' }).first()
+  const card = page.locator('a[href^="/ingresar?next="]').filter({ hasText: 'Reformer' }).first()
   await expect(card).toBeVisible()
   // La clase de este test no es un enlace a la clase (eso exige sesión)
   await expect(page.locator(`a[href="/clases/${id}"]`)).toHaveCount(0)
   await card.click()
-  await expect(page).toHaveURL(/\/ingresar$/)
+  await expect(page).toHaveURL(/\/ingresar\?next=%2Fclases%2F/)
 })
 
 test('con sesión de cliente: sin aviso de cuenta, y la clase lleva a elegir camilla', async ({ page }) => {

@@ -32,6 +32,7 @@ import { redirect } from 'next/navigation'
 import { sessionCookie, sessionCookieName } from '@/lib/cookie'
 import { logError } from '@/lib/log'
 import { userMessage } from '@/lib/messages'
+import { safeNext, withNext } from '@/lib/next-path'
 import { container, currentActor, requestClientIp } from '@/lib/server'
 
 const text = (f: FormData, k: string) => {
@@ -52,24 +53,26 @@ async function token(): Promise<string | undefined> {
 // mensaje de error. Ante un error se redirige con el CÓDIGO del error (jamás con texto libre).
 
 /** Guarda la sesión en la cookie y devuelve a dónde ir según el rol. */
-async function startSession(result: LoginResult): Promise<string> {
+async function startSession(result: LoginResult, next: string | null = null): Promise<string> {
   const c = await container()
   const spec = sessionCookie(c.production, result.expiresAt)
   ;(await cookies()).set(spec.name, result.token, spec.options)
-  return result.actor.role === 'customer' ? '/mis-reservas' : '/admin'
+  // Solo los clientes vuelven a la clase que querían reservar; el personal siempre va a su panel.
+  return result.actor.role === 'customer' ? (next ?? '/mis-reservas') : '/admin'
 }
 
 export async function loginAction(form: FormData): Promise<void> {
   const c = await container()
+  const next = safeNext(text(form, 'next'))
   let destination: string
   try {
     const result = await login(c.auth, text(form, 'email'), text(form, 'password'), {
       ip: await requestClientIp(),
     })
-    destination = await startSession(result)
+    destination = await startSession(result, next)
   } catch (e) {
     if (!(e instanceof DomainError)) logError('acceso', e)
-    redirect(`/ingresar${q({ e: codeOf(e) })}`)
+    redirect(`/ingresar${q({ e: codeOf(e), ...(next ? { next } : {}) })}`)
   }
   redirect(destination)
 }
@@ -78,7 +81,9 @@ export async function registerAction(form: FormData): Promise<void> {
   const c = await container()
   const email = text(form, 'email')
   const password = text(form, 'password')
-  if (password !== text(form, 'password2')) redirect(`/registro${q({ e: 'PASSWORD_MISMATCH' })}`)
+  const next = safeNext(text(form, 'next'))
+  const keep = next ? { next } : {}
+  if (password !== text(form, 'password2')) redirect(`/registro${q({ e: 'PASSWORD_MISMATCH', ...keep })}`)
   try {
     await registerCustomer(
       c.auth,
@@ -93,24 +98,25 @@ export async function registerAction(form: FormData): Promise<void> {
     )
   } catch (e) {
     if (!(e instanceof DomainError)) logError('registro', e)
-    redirect(`/registro${q({ e: codeOf(e) })}`)
+    redirect(`/registro${q({ e: codeOf(e), ...keep })}`)
   }
-  redirect(`/verificar${q({ email })}`)
+  redirect(`/verificar${q({ email, ...keep })}`)
 }
 
 /** Verifica el correo con el código y recién ahí crea la cuenta y abre la sesión. */
 export async function verifyEmailAction(form: FormData): Promise<void> {
   const c = await container()
   const email = text(form, 'email')
+  const next = safeNext(text(form, 'next'))
   let destination: string
   try {
     const result = await completeRegistration(c.auth, email, text(form, 'code').replace(/\s/g, ''), {
       ip: await requestClientIp(),
     })
-    destination = await startSession(result)
+    destination = await startSession(result, next)
   } catch (e) {
     if (!(e instanceof DomainError)) logError('verificación', e)
-    redirect(`/verificar${q({ email, e: codeOf(e) })}`)
+    redirect(`/verificar${q({ email, e: codeOf(e), ...(next ? { next } : {}) })}`)
   }
   redirect(destination)
 }
@@ -181,7 +187,9 @@ export async function reserveAction(form: FormData): Promise<void> {
     )
     target = `/mis-reservas${q({ ok: 'reserved', b: made.bookingId })}`
   } catch (e) {
-    if (e instanceof DomainError && e.code === 'AUTH_UNAUTHENTICATED') redirect('/ingresar')
+    if (e instanceof DomainError && e.code === 'AUTH_UNAUTHENTICATED') {
+      redirect(withNext('/ingresar', safeNext(`/clases/${sessionId}`)))
+    }
     target = `/clases/${encodeURIComponent(sessionId)}${q({ e: codeOf(e) })}`
   }
   redirect(target)

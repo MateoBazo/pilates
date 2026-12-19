@@ -1,5 +1,9 @@
 import Link from 'next/link'
-import { btn, input, Notice } from '@/lib/ui'
+import { AuthShell, Field } from '@/components/auth-shell'
+import { PasswordField } from '@/components/password-field'
+import { SubmitButton } from '@/components/submit-button'
+import { safeNext, withNext } from '@/lib/next-path'
+import { authBtn, authLink, Notice } from '@/lib/ui'
 import { loginAction } from '../actions'
 
 export const metadata = { title: 'Ingresar' }
@@ -7,59 +11,58 @@ export const metadata = { title: 'Ingresar' }
 export default async function Ingresar({
   searchParams,
 }: {
-  searchParams: Promise<{ e?: string; ok?: string }>
+  searchParams: Promise<{ e?: string; ok?: string; next?: string }>
 }) {
-  const { e, ok } = await searchParams
-  const label = 'block text-sm font-medium'
+  const { e, ok, next: rawNext } = await searchParams
+  const next = safeNext(rawNext)
   return (
-    <div className="mx-auto max-w-md">
-      <h1 className="text-3xl font-semibold tracking-tight text-brand">Ingresar</h1>
-      <div className="mt-6">
-        <Notice error={e} ok={ok} />
-      </div>
+    <AuthShell
+      title="Ingresar"
+      intro="Qué bueno verte de nuevo. Entra para reservar tu camilla."
+      context={next ? 'Ingresa para continuar con tu reserva: te llevamos de vuelta a la clase.' : undefined}
+      footer={
+        <>
+          ¿Primera vez?{' '}
+          <Link href={withNext('/registro', next)} className={authLink}>
+            Crea tu cuenta
+          </Link>
+        </>
+      }
+    >
+      <Notice error={e} ok={ok} />
       <form action={loginAction} className="space-y-4">
-        <div>
-          <label className={label} htmlFor="email">
-            Correo electrónico
-          </label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            required
-            autoComplete="username"
-            inputMode="email"
-            className={input}
-          />
-        </div>
-        <div>
-          <label className={label} htmlFor="password">
-            Contraseña
-          </label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            required
-            maxLength={1024}
-            autoComplete="current-password"
-            className={input}
-          />
-        </div>
-        <button type="submit" className={`${btn} w-full`}>
+        {next && <input type="hidden" name="next" value={next} />}
+        <Field
+          id="email"
+          name="email"
+          label="Correo electrónico"
+          type="email"
+          required
+          autoComplete="username"
+          inputMode="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="tucorreo@ejemplo.com"
+        />
+        <PasswordField
+          id="password"
+          name="password"
+          label="Contraseña"
+          autoComplete="current-password"
+          maxLength={1024}
+          aside={
+            <Link
+              href="/recuperar"
+              className="text-sm text-ink/70 underline underline-offset-4 hover:text-ink"
+            >
+              Olvidé mi contraseña
+            </Link>
+          }
+        />
+        <SubmitButton pending="Ingresando…" className={`${authBtn} mt-2`}>
           Ingresar
-        </button>
+        </SubmitButton>
       </form>
-      <p className="mt-6 text-sm text-ink/60">
-        <Link href="/recuperar" className="font-medium text-brand underline">
-          Olvidé mi contraseña
-        </Link>
-        {' · '}
-        ¿Primera vez?{' '}
-        <Link href="/registro" className="font-medium text-brand underline">
-          Crea tu cuenta
-        </Link>
-      </p>
-    </div>
+    </AuthShell>
   )
 }

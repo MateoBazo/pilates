@@ -3,6 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import type { CSSProperties, ReactNode } from 'react'
 import { formatBob, formatTime } from '@/lib/format'
+import { safeNext, withNext } from '@/lib/next-path'
 import type { WeekDay, WeekSession } from '@/lib/week'
 import { Bolt } from './bolt'
 import { Parallax, Rayos } from './motion'
@@ -203,7 +204,11 @@ export function Schedule({
                             <div className={`${box} opacity-60`}>{inner}</div>
                           ) : (
                             <Link
-                              href={signedIn ? `/clases/${s.id}` : '/ingresar'}
+                              href={
+                                signedIn
+                                  ? `/clases/${s.id}`
+                                  : withNext('/ingresar', safeNext(`/clases/${s.id}`))
+                              }
                               aria-label={`${isCustomer ? 'Reservar' : signedIn ? 'Ver' : 'Ingresar para reservar'} ${s.title}, ${d.weekday} ${d.date}, ${time}`}
                               className={`${box} transition-colors hover:border-ink hover:bg-white`}
                             >
