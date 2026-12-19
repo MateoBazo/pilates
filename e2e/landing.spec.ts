@@ -201,3 +201,58 @@ test('el paso final no muestra la reserva de otra persona ni un id inventado', a
     await expect(page.getByRole('region', { name: 'Paso 1: día y hora' })).toBeVisible()
   }
 })
+
+test.describe('barra superior', () => {
+  test('en la portada es transparente arriba y se oscurece al bajar', async ({ page }) => {
+    await page.goto('/')
+    const header = page.locator('header')
+    await expect(header).toHaveAttribute('data-transparent', 'true')
+    expect(await header.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
+    await page.evaluate(() => window.scrollTo(0, 1200))
+    await expect(header).toHaveAttribute('data-transparent', 'false')
+    await expect
+      .poll(async () => header.evaluate((el) => getComputedStyle(el).backgroundColor))
+      .not.toBe('rgba(0, 0, 0, 0)')
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(header).toHaveAttribute('data-transparent', 'true')
+  })
+
+  test('el hero llena la pantalla bajo la barra y el título no queda tapado', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto('/')
+    const hero = await page.locator('section.relative.isolate').first().boundingBox()
+    expect(hero?.y).toBe(0)
+    expect(hero?.height).toBeGreaterThanOrEqual(800)
+    const bar = await page.locator('header').boundingBox()
+    const title = await page.getByRole('heading', { level: 1 }).boundingBox()
+    expect((title?.y ?? 0) >= (bar?.height ?? 999)).toBe(true)
+  })
+
+  test('en las demás páginas (fondo claro) la barra es siempre sólida', async ({ page }) => {
+    for (const path of ['/ingresar', '/registro', '/recuperar']) {
+      await page.goto(path)
+      await expect(page.locator('header')).toHaveAttribute('data-transparent', 'false')
+      expect(await page.locator('header').evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
+        'rgba(0, 0, 0, 0)',
+      )
+    }
+  })
+
+  test('en celular, el menú abierto sobre el hero se lee (panel con fondo)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 })
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Abrir menú' }).click()
+    const link = page.getByRole('link', { name: 'Paquetes', exact: true })
+    await expect(link).toBeVisible()
+    const panel = link.locator('xpath=ancestor::*[self::div or self::ul or self::nav][1]')
+    const bg = await link.evaluate((el) => {
+      for (let n: Element | null = el; n; n = n.parentElement) {
+        const c = getComputedStyle(n).backgroundColor
+        if (c !== 'rgba(0, 0, 0, 0)') return c
+      }
+      return 'rgba(0, 0, 0, 0)'
+    })
+    expect(bg).not.toBe('rgba(0, 0, 0, 0)')
+    await expect(panel).toBeVisible()
+  })
+})
