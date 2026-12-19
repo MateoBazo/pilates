@@ -78,7 +78,7 @@ export function Hero({
   facts: string[]
 }) {
   return (
-    <section className="on-dark relative isolate flex min-h-[calc(100svh-3.5rem)] items-end overflow-hidden bg-brand text-white">
+    <section className="on-dark relative isolate flex min-h-svh items-end pt-16 overflow-hidden bg-brand text-white">
       <div aria-hidden="true" data-parallax className="hero__fondo absolute -z-20">
         <Photo img={img.hero} alt="" sizes="100vw" priority />
       </div>

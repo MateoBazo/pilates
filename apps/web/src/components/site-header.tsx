@@ -2,6 +2,7 @@ import { can, type Role } from '@pilates/domain'
 import Link from 'next/link'
 import { logoutAction } from '@/app/actions'
 import { Bolt } from './bolt'
+import { HeaderFrame } from './header-frame'
 import { MobileMenu } from './mobile-menu'
 import { SectionSpy } from './motion'
 
@@ -47,7 +48,7 @@ export function SiteHeader({ name, role }: { name: string; role: Role | null }) 
   )
 
   return (
-    <header className="on-dark sticky top-0 z-50 bg-brand text-white">
+    <HeaderFrame>
       <nav aria-label="Principal" className="mx-auto flex max-w-6xl items-center gap-1 px-4 py-2.5">
         <Link
           href="/"
@@ -80,6 +81,6 @@ export function SiteHeader({ name, role }: { name: string; role: Role | null }) 
           {auth}
         </MobileMenu>
       </nav>
-    </header>
+    </HeaderFrame>
   )
 }
