@@ -38,9 +38,9 @@ export async function logoutNow(page: Page): Promise<void> {
 /** Llena el formulario de registro (sin enviarlo). */
 export async function fillRegistration(
   page: Page,
-  v: { email: string; name?: string; password: string; password2?: string },
+  v: { email: string; name?: string; password: string; password2?: string; next?: string },
 ): Promise<void> {
-  await page.goto('/registro')
+  await page.goto(v.next ? `/registro?next=${encodeURIComponent(v.next)}` : '/registro')
   await page.getByLabel('Nombre completo').fill(v.name ?? 'Valeria Prueba')
   await page.getByLabel('Correo electrónico').fill(v.email)
   await page.getByLabel('Celular').fill('71234567')

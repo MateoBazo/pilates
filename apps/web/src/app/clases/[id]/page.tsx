@@ -2,6 +2,7 @@ import { getCreditBalance, getSeatMap, getSession } from '@pilates/api'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { formatDay, formatTime } from '@/lib/format'
+import { safeNext, withNext } from '@/lib/next-path'
 import { container, currentActor } from '@/lib/server'
 import { Notice } from '@/lib/ui'
 import { reserveAction } from '../../actions'
@@ -48,11 +49,17 @@ export default async function Clase({
       {!actor && !cancelled && !started && (
         <p className="mb-6 rounded-lg bg-ink/5 p-4">
           Para reservar necesitas una cuenta.{' '}
-          <Link href="/ingresar" className="font-medium text-brand underline">
+          <Link
+            href={withNext('/ingresar', safeNext(`/clases/${id}`))}
+            className="font-medium text-brand underline"
+          >
             Ingresar
           </Link>{' '}
           o{' '}
-          <Link href="/registro" className="font-medium text-brand underline">
+          <Link
+            href={withNext('/registro', safeNext(`/clases/${id}`))}
+            className="font-medium text-brand underline"
+          >
             registrarme
           </Link>
           .

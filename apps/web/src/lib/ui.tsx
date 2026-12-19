@@ -44,3 +44,11 @@ export const btnGhost =
   'inline-flex min-h-11 items-center justify-center rounded-lg border border-brand/30 px-5 text-sm font-medium text-brand transition-colors hover:bg-brand/5'
 export const input =
   'min-h-11 w-full rounded-lg border border-ink/20 bg-white px-3 text-base outline-none focus:border-brand'
+
+/** Estilos de las pantallas de acceso (ingresar, registro, códigos). */
+export const authLabel = 'mb-1.5 block text-sm font-medium'
+export const authInput =
+  'h-12 w-full rounded-xl border border-ink/20 bg-white px-4 text-base outline-none transition-colors placeholder:text-ink/40 focus:border-ink focus:ring-2 focus:ring-accent'
+export const authBtn =
+  'inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-white transition-transform hover:opacity-90 active:scale-[0.98] aria-disabled:opacity-60'
+export const authLink = 'font-medium text-ink underline underline-offset-4 hover:no-underline'

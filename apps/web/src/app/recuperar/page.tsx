@@ -1,5 +1,7 @@
 import Link from 'next/link'
-import { btn, input, Notice } from '@/lib/ui'
+import { AuthShell, Field } from '@/components/auth-shell'
+import { SubmitButton } from '@/components/submit-button'
+import { authBtn, authLink, Notice } from '@/lib/ui'
 import { requestResetAction } from '../actions'
 
 export const metadata = { title: 'Recuperar contraseña' }
@@ -7,37 +9,32 @@ export const metadata = { title: 'Recuperar contraseña' }
 export default async function Recuperar({ searchParams }: { searchParams: Promise<{ e?: string }> }) {
   const { e } = await searchParams
   return (
-    <div className="mx-auto max-w-md">
-      <h1 className="text-3xl font-semibold tracking-tight text-brand">Crear o recuperar mi contraseña</h1>
-      <p className="mt-2 text-ink/70">
-        Te enviamos un código a tu correo para que definas una contraseña nueva. También sirve si tu cuenta la
-        creó el estudio y aún no tiene contraseña.
-      </p>
-      <div className="mt-6">
-        <Notice error={e} />
-      </div>
+    <AuthShell
+      title="Crear o recuperar mi contraseña"
+      intro="Te enviamos un código a tu correo para que definas una contraseña nueva. También sirve si tu cuenta la creó el estudio y aún no tiene contraseña."
+      footer={
+        <Link href="/ingresar" className={authLink}>
+          Volver a ingresar
+        </Link>
+      }
+    >
+      <Notice error={e} />
       <form action={requestResetAction} className="space-y-4">
-        <label className="block text-sm font-medium" htmlFor="email">
-          Correo electrónico
-        </label>
-        <input
+        <Field
           id="email"
-          name="email"
+          label="Correo electrónico"
           type="email"
           required
           autoComplete="username"
           inputMode="email"
-          className={input}
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="tucorreo@ejemplo.com"
         />
-        <button type="submit" className={`${btn} w-full`}>
+        <SubmitButton pending="Enviando…" className={`${authBtn} mt-2`}>
           Enviarme el código
-        </button>
+        </SubmitButton>
       </form>
-      <p className="mt-6 text-sm text-ink/60">
-        <Link href="/ingresar" className="font-medium text-brand underline">
-          Volver a ingresar
-        </Link>
-      </p>
-    </div>
+    </AuthShell>
   )
 }

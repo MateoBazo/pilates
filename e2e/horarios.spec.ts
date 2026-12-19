@@ -15,7 +15,8 @@ test('el owner crea un horario semanal, genera las clases y lo retira', async ({
   await loginAs(page, owner.email, owner.password)
   await page.goto('/admin/horarios')
   const slot = uniqueSlot()
-  const title = `Prueba ${slot.time}`
+  // El título lleva un sufijo propio: la base local conserva horarios de corridas anteriores con la misma hora
+  const title = `Prueba ${slot.time} #${Math.floor(Math.random() * 1e6)}`
 
   const form = page.locator('form').filter({ hasText: 'Crear horario' })
   await form.getByLabel('Día').selectOption(slot.weekday)
