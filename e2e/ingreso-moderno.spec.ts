@@ -5,17 +5,28 @@ import { fillRegistration, latestCode, loginAs, uniqueEmail } from './helpers'
 const BANNER = 'Ingresa para continuar con tu reserva'
 
 test.describe('ingreso con destino (volver a la clase que quería reservar)', () => {
-  test('desde los horarios: la clase lleva a ingresar y, al ingresar, vuelve a ella', async ({ page }) => {
+  test('desde la reserva: eligiendo camilla sin sesión, al ingresar vuelve al último paso con esa camilla', async ({
+    page,
+  }) => {
     const customer = await createCustomer({ credits: 2, name: 'Cliente Destino' })
     const id = await createClass()
-    await page.goto('/')
-    await page.locator(`a[href="/ingresar?next=${encodeURIComponent(`/clases/${id}`)}"]`).click()
+    await page.goto(`/?clase=${id}#reservar`)
+    await page
+      .getByRole('link', { name: /^Elegir Camilla/ })
+      .first()
+      .click()
+    await expect(page.getByRole('region', { name: 'Paso 3: confirmar' })).toBeVisible()
+    const chosen = new URL(page.url()).searchParams.get('camilla')
+    await page.getByRole('main').getByRole('link', { name: 'Ingresar' }).click()
     await expect(page.getByText(BANNER)).toBeVisible()
     await page.getByLabel('Correo electrónico').fill(customer.email)
     await page.getByLabel('Contraseña').fill(customer.password)
     await page.getByRole('button', { name: 'Ingresar' }).click()
-    await expect(page).toHaveURL(new RegExp(`/clases/${id}$`))
-    await expect(page.getByRole('button', { name: /Reservar Camilla/ }).first()).toBeVisible()
+    // Vuelve al paso 3 de la portada, con la misma camilla
+    await expect(page.getByRole('region', { name: 'Paso 3: confirmar' })).toBeVisible()
+    expect(new URL(page.url()).searchParams.get('camilla')).toBe(chosen)
+    await page.getByRole('button', { name: 'Confirmar reserva' }).click()
+    await expect(page.getByRole('heading', { name: 'Tu reserva ya está confirmada' })).toBeVisible()
   })
 
   test('un error de contraseña conserva el destino', async ({ page }) => {
@@ -69,14 +80,17 @@ test.describe('ingreso con destino (volver a la clase que quería reservar)', ()
     await expect(page).toHaveURL(/\/verificar\?.*next=%2Fclases%2F/)
     await page.getByLabel('Código').fill(await latestCode(email))
     await page.getByRole('button', { name: 'Crear mi cuenta' }).click()
-    await expect(page).toHaveURL(new RegExp(`/clases/${id}$`))
+    await expect(page).toHaveURL(new RegExp(`/\\?clase=${id}`))
+    await expect(page.getByRole('region', { name: 'Paso 2: camilla' })).toBeVisible()
   })
 
-  test('un invitado que intenta reservar desde la clase es enviado a ingresar con ese destino', async ({
-    page,
-  }) => {
+  test('un invitado que llega a confirmar es enviado a ingresar con ese destino', async ({ page }) => {
     const id = await createClass()
-    await page.goto(`/clases/${id}`)
+    await page.goto(`/clases/${id}`) // dirección antigua: lleva al asistente
+    await page
+      .getByRole('link', { name: /^Elegir Camilla/ })
+      .first()
+      .click()
     await page.getByRole('main').getByRole('link', { name: 'Ingresar' }).click()
     await expect(page).toHaveURL(/\/ingresar\?next=%2Fclases%2F/)
     await expect(page.getByText(BANNER)).toBeVisible()
