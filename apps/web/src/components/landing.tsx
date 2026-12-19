@@ -2,9 +2,7 @@ import type { Landing as LandingContent, StudioImage, StudioImages } from '@pila
 import Image from 'next/image'
 import Link from 'next/link'
 import type { CSSProperties, ReactNode } from 'react'
-import { formatBob, formatTime } from '@/lib/format'
-import { safeNext, withNext } from '@/lib/next-path'
-import type { WeekDay, WeekSession } from '@/lib/week'
+import { formatBob } from '@/lib/format'
 import { Bolt } from './bolt'
 import { Parallax, Rayos } from './motion'
 
@@ -129,110 +127,14 @@ export function Hero({
   )
 }
 
-/** Horarios de la semana. Reservar exige tener sesión: sin ella, cada clase lleva a ingresar. */
-export function Schedule({
-  days,
-  timezone,
-  signedIn,
-  isCustomer,
-}: {
-  days: WeekDay<WeekSession>[]
-  timezone: string
-  signedIn: boolean
-  isCustomer: boolean
-}) {
-  const total = days.reduce((n, d) => n + d.sessions.length, 0)
+/** Horarios y reserva por pasos, todo en la portada (el asistente vive en `Booking`). */
+export function Schedule({ booking, intro }: { booking: ReactNode; intro?: ReactNode }) {
   return (
     <section id="horarios" className="bg-white py-20">
       <div className="mx-auto max-w-6xl px-4">
         <SectionHead eyebrow="Horarios">Reserva tu lugar en la semana</SectionHead>
-
-        {!signedIn && (
-          <div className="mt-6 flex flex-col gap-4 rounded-2xl bg-accent/20 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="max-w-xl text-sm text-ink/80">
-              <strong>Para reservar necesitas una cuenta.</strong> Mira los horarios con calma; cuando elijas
-              una clase te pediremos que ingreses.
-            </p>
-            <div className="flex shrink-0 gap-2">
-              <Link href="/ingresar" className={pillDark}>
-                Ingresar
-              </Link>
-              <Link href="/registro" className={`${pill} border border-ink/30 text-ink hover:bg-ink/5`}>
-                Crear cuenta
-              </Link>
-            </div>
-          </div>
-        )}
-
-        {total === 0 ? (
-          <p className="mt-10 text-ink/65">Pronto publicaremos los horarios de la semana.</p>
-        ) : (
-          <ol className="mt-10 grid gap-x-3 gap-y-8 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-            {days.map((d, di) => (
-              <li key={d.key} aria-label={`${d.weekday} ${d.date}`} data-rev style={step(di)}>
-                <div className="flex items-baseline justify-between border-b-2 border-ink pb-2">
-                  <span className="font-display text-xl font-black uppercase">{d.weekday}</span>
-                  <span className="text-xs text-ink/65">{d.isToday ? 'Hoy' : d.date}</span>
-                </div>
-                {d.sessions.length === 0 ? (
-                  <p className="mt-3 text-sm text-ink/65">Sin clases</p>
-                ) : (
-                  <ul className="mt-3 space-y-2">
-                    {d.sessions.map((s) => {
-                      const full = s.available === 0
-                      const time = formatTime(s.startsAt, timezone)
-                      const inner = (
-                        <>
-                          <span className="font-display text-lg font-black tabular-nums">{time}</span>
-                          <span className="block text-sm text-ink/70">{s.title}</span>
-                          <span
-                            className={`mt-2 flex items-center justify-between text-xs ${full ? 'text-red-700' : 'text-ink/65'}`}
-                          >
-                            <span>{full ? 'Completa' : `${s.available} de ${s.capacity} lugares`}</span>
-                            {!full && (
-                              <span className="font-bold text-ink underline underline-offset-4">
-                                {signedIn && !isCustomer ? 'Ver' : 'Reservar'}
-                              </span>
-                            )}
-                          </span>
-                        </>
-                      )
-                      const box = 'block rounded-xl border border-ink/10 bg-paper px-3.5 py-3'
-                      return (
-                        <li key={s.id}>
-                          {full ? (
-                            <div className={`${box} opacity-60`}>{inner}</div>
-                          ) : (
-                            <Link
-                              href={
-                                signedIn
-                                  ? `/clases/${s.id}`
-                                  : withNext('/ingresar', safeNext(`/clases/${s.id}`))
-                              }
-                              aria-label={`${isCustomer ? 'Reservar' : signedIn ? 'Ver' : 'Ingresar para reservar'} ${s.title}, ${d.weekday} ${d.date}, ${time}`}
-                              className={`${box} transition-colors hover:border-ink hover:bg-white`}
-                            >
-                              {inner}
-                            </Link>
-                          )}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                )}
-              </li>
-            ))}
-          </ol>
-        )}
-        {signedIn && (
-          <p className="mt-8 text-sm text-ink/65">
-            Hay más días disponibles en{' '}
-            <Link href="/clases" className="font-medium text-ink underline underline-offset-4">
-              todas las clases
-            </Link>
-            .
-          </p>
-        )}
+        {intro}
+        {booking}
       </div>
     </section>
   )

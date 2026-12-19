@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { createClass, createCustomer, createStaff, E2E_PASSWORD } from './db'
-import { fillRegistration, latestCode, loginAs } from './helpers'
+import { fillRegistration, latestCode, loginAs, reserveClass } from './helpers'
 
 const credits = async (page: Page) =>
   Number((await page.locator('strong.tabular-nums').first().textContent()) ?? 'NaN')
@@ -14,13 +14,8 @@ test('reservar una camilla descuenta un crédito y cancelar con tiempo lo devuel
   const before = await credits(page)
   expect(before).toBeGreaterThan(0)
 
-  await page.goto(`/clases/${await createClass()}`)
-  await page
-    .getByRole('button', { name: /Reservar Camilla/ })
-    .first()
-    .click()
-  await expect(page).toHaveURL(/\/mis-reservas\?ok=reserved/)
-  await expect(page.getByRole('status')).toContainText('Reserva confirmada')
+  await reserveClass(page, await createClass())
+  await page.goto('/mis-reservas')
   expect(await credits(page)).toBe(before - 1)
 
   await page.getByRole('button', { name: 'Cancelar' }).first().click()
@@ -35,19 +30,14 @@ test('una camilla reservada aparece ocupada para todos, incluso anónimos, sin d
   const { email, password } = await createCustomer({ credits: 5, name: 'Cliente E2E' })
   await loginAs(page, email, password)
   const id = await createClass()
-  await page.goto(`/clases/${id}`)
-  await page
-    .getByRole('button', { name: /Reservar Camilla/ })
-    .first()
-    .click()
-  await expect(page).toHaveURL(/ok=reserved/)
+  await reserveClass(page, id)
 
   const anon = await (await browser.newContext()).newPage()
   await anon.goto(`/clases/${id}`)
   await expect(anon.getByText('Ocupada', { exact: true })).toHaveCount(1)
   await expect(anon.getByText(/Cliente E2E/)).toHaveCount(0)
-  await expect(anon.getByText('Para reservar necesitas una cuenta')).toBeVisible()
-  await expect(anon.getByRole('button', { name: /Reservar/ })).toHaveCount(0)
+  // Sin sesión se puede mirar el plano, pero no hay forma de reservar desde el paso de la camilla
+  await expect(anon.getByRole('button', { name: /Reservar|Confirmar/ })).toHaveCount(0)
   await anon.close()
 
   await page.goto('/mis-reservas')
@@ -64,12 +54,8 @@ test('el estudio cancela la clase: ve a los asistentes y los créditos se devuel
   await loginAs(page, email, password)
   const before = await credits(page)
   const id = await createClass()
-  await page.goto(`/clases/${id}`)
-  await page
-    .getByRole('button', { name: /Reservar Camilla/ })
-    .first()
-    .click()
-  await expect(page).toHaveURL(/ok=reserved/)
+  await reserveClass(page, id)
+  await page.goto('/mis-reservas')
   expect(await credits(page)).toBe(before - 1)
 
   // 2) El owner ve al asistente y cancela la clase
@@ -88,9 +74,10 @@ test('el estudio cancela la clase: ve a los asistentes y los créditos se devuel
   await page.goto('/mis-reservas')
   expect(await credits(page)).toBe(before)
   await expect(page.getByText('Clase cancelada').first()).toBeVisible()
-  await page.goto(`/clases/${id}`)
-  await expect(page.getByText('Esta clase fue cancelada.').first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /Reservar/ })).toHaveCount(0)
+  // Una clase cancelada ya no se puede elegir: el asistente vuelve al paso 1 y no ofrece camillas
+  await page.goto(`/?clase=${id}#reservar`)
+  await expect(page.getByRole('region', { name: 'Paso 1: día y hora' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Elegir Camilla/ })).toHaveCount(0)
 })
 
 test('sin créditos no se puede reservar y se explica por qué', async ({ page }) => {
@@ -102,7 +89,11 @@ test('sin créditos no se puede reservar y se explica por qué', async ({ page }
   await page.getByRole('button', { name: 'Crear mi cuenta' }).click()
   await expect(page).toHaveURL(/\/mis-reservas/)
 
-  await page.goto(`/clases/${await createClass()}`)
-  await expect(page.getByText('Compra un paquete en recepción')).toBeVisible()
-  await expect(page.getByRole('button', { name: /Reservar Camilla/ })).toHaveCount(0)
+  await page.goto(`/?clase=${await createClass()}#reservar`)
+  await page
+    .getByRole('link', { name: /^Elegir Camilla/ })
+    .first()
+    .click()
+  await expect(page.getByText('No tienes créditos')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Confirmar reserva' })).toHaveCount(0)
 })

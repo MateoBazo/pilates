@@ -29,6 +29,7 @@ import {
 import { addDays, DomainError, localDateOf, localInstant } from '@pilates/domain'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { bookingUrl } from '@/lib/booking-url'
 import { sessionCookie, sessionCookieName } from '@/lib/cookie'
 import { logError } from '@/lib/log'
 import { userMessage } from '@/lib/messages'
@@ -185,12 +186,14 @@ export async function reserveAction(form: FormData): Promise<void> {
         maxAdvanceBookingDays: c.studio.config.policies.maxAdvanceBookingDays,
       },
     )
-    target = `/mis-reservas${q({ ok: 'reserved', b: made.bookingId })}`
+    // Paso final del asistente de la portada: confirmación + aviso por WhatsApp
+    target = bookingUrl({ reservada: made.bookingId })
   } catch (e) {
     if (e instanceof DomainError && e.code === 'AUTH_UNAUTHENTICATED') {
-      redirect(withNext('/ingresar', safeNext(`/clases/${sessionId}`)))
+      redirect(withNext('/ingresar', safeNext(`/clases/${sessionId}?camilla=${text(form, 'resourceId')}`)))
     }
-    target = `/clases/${encodeURIComponent(sessionId)}${q({ e: codeOf(e) })}`
+    // Si algo falló (camilla ocupada, sin créditos…) se vuelve al paso de la camilla de esa misma clase
+    target = bookingUrl({ clase: sessionId, e: codeOf(e) })
   }
   redirect(target)
 }

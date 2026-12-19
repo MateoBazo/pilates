@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 const MAILPIT = 'http://localhost:8025'
 
@@ -51,3 +51,18 @@ export async function fillRegistration(
 
 export const uniqueEmail = (tag: string) =>
   `${tag}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@e2e.local`
+
+/**
+ * Reserva una clase como lo hace una persona en la portada: elige la clase (paso 1), la primera camilla libre
+ * (paso 2) y confirma (paso 3). Termina en el paso final, «Tu reserva ya está confirmada».
+ */
+export async function reserveClass(page: Page, classId: string): Promise<void> {
+  await page.goto(`/?clase=${classId}#reservar`)
+  await page
+    .getByRole('link', { name: /^Elegir Camilla/ })
+    .first()
+    .click()
+  await page.getByRole('button', { name: 'Confirmar reserva' }).click()
+  await expect(page).toHaveURL(/[?&]reservada=/)
+  await expect(page.getByRole('heading', { name: 'Tu reserva ya está confirmada' })).toBeVisible()
+}
