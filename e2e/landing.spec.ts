@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { createClass, createCustomer, createFullClass, createStaff } from './db'
-import { loginAs } from './helpers'
+import { loginAs, reserveClass } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -34,53 +34,101 @@ test('la página principal informa del estudio: hero, clases, equipo, paquetes, 
   await expect(page.getByText('Los datos son de ejemplo')).toBeVisible()
 })
 
-test('sin sesión: los horarios se ven, avisan que hace falta cuenta y cada clase lleva a ingresar', async ({
+test('sin sesión: se elige día, hora y camilla; al confirmar se pide ingresar y se vuelve a la reserva', async ({
   page,
 }) => {
   const id = await createClass()
-  await page.goto('/')
-  await expect(page.getByText('Para reservar necesitas una cuenta')).toBeVisible()
-  const card = page.locator('a[href^="/ingresar?next="]').filter({ hasText: 'Reformer' }).first()
-  await expect(card).toBeVisible()
-  // La clase de este test no es un enlace a la clase (eso exige sesión)
-  await expect(page.locator(`a[href="/clases/${id}"]`)).toHaveCount(0)
-  await card.click()
-  await expect(page).toHaveURL(/\/ingresar\?next=%2Fclases%2F/)
+  await page.goto(`/?clase=${id}#reservar`)
+  // Paso 2: la camilla se puede elegir sin cuenta
+  await expect(page.getByRole('region', { name: 'Paso 2: camilla' })).toBeVisible()
+  await page
+    .getByRole('link', { name: /^Elegir Camilla/ })
+    .first()
+    .click()
+  // Paso 3: aquí se pide ingresar, con el destino ya guardado
+  await expect(page.getByRole('region', { name: 'Paso 3: confirmar' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Confirmar reserva' })).toHaveCount(0)
+  await page.getByRole('main').getByRole('link', { name: 'Ingresar' }).click()
+  await expect(page).toHaveURL(/\/ingresar\?next=%2Fclases%2F.*camilla/)
 })
 
-test('con sesión de cliente: sin aviso de cuenta, y la clase lleva a elegir camilla', async ({ page }) => {
+test('con sesión de cliente: día y hora → camilla → confirmar → listo, todo en la portada', async ({
+  page,
+}) => {
   const customer = await createCustomer({ credits: 2, name: 'Cliente Landing' })
   const id = await createClass()
   await loginAs(page, customer.email, customer.password)
   await page.goto('/')
-  await expect(page.getByText('Para reservar necesitas una cuenta')).toHaveCount(0)
-  const link = page.locator(`a[href="/clases/${id}"]`)
-  await expect(link).toBeVisible()
-  await expect(link).toContainText('Reservar')
-  await link.click()
-  await expect(page).toHaveURL(new RegExp(`/clases/${id}$`))
-  await expect(page.getByRole('button', { name: /Reservar Camilla/ }).first()).toBeVisible()
+  const flow = page.locator('#reservar')
+  // Paso 1
+  await expect(flow.getByRole('region', { name: 'Paso 1: día y hora' })).toBeVisible()
+  await page.goto(`/?clase=${id}#reservar`) // lo mismo que elegir esa hora en el paso 1
+  // Paso 2
+  await expect(flow.getByRole('region', { name: 'Paso 2: camilla' })).toBeVisible()
+  await flow
+    .getByRole('link', { name: /^Elegir Camilla/ })
+    .first()
+    .click()
+  // Paso 3
+  await expect(flow.getByRole('region', { name: 'Paso 3: confirmar' })).toBeVisible()
+  await expect(flow).toContainText('1 crédito')
+  await flow.getByRole('button', { name: 'Confirmar reserva' }).click()
+  // Final
+  await expect(flow.getByRole('heading', { name: 'Tu reserva ya está confirmada' })).toBeVisible()
+  await expect(page).toHaveURL(/\/\?reservada=/)
 })
 
-test('una clase llena se muestra «Completa» y no se puede abrir', async ({ page }) => {
+test('«atrás» vuelve al paso anterior dentro de la portada, nunca a /clases', async ({ page }) => {
+  const customer = await createCustomer({ credits: 2, name: 'Cliente Atrás' })
+  const id = await createClass()
+  await loginAs(page, customer.email, customer.password)
+  await page.goto('/')
+  await page.goto(`/?clase=${id}#reservar`)
+  await page
+    .getByRole('link', { name: /^Elegir Camilla/ })
+    .first()
+    .click()
+  await expect(page.getByRole('region', { name: 'Paso 3: confirmar' })).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('region', { name: 'Paso 2: camilla' })).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe('/')
+  await page.goBack()
+  expect(new URL(page.url()).pathname).toBe('/')
+  expect(page.url()).not.toContain('/clases')
+})
+
+test('las direcciones antiguas /clases y /clases/<id> llevan al asistente de la portada', async ({
+  page,
+}) => {
+  const id = await createClass()
+  await page.goto('/clases')
+  expect(new URL(page.url()).pathname).toBe('/')
+  await page.goto(`/clases/${id}`)
+  await expect(page).toHaveURL(new RegExp(`/\\?clase=${id}`))
+  await expect(page.getByRole('region', { name: 'Paso 2: camilla' })).toBeVisible()
+})
+
+test('una clase llena se muestra «Completa» y no se puede elegir', async ({ page }) => {
   const id = await createFullClass()
   await page.goto('/')
-  await expect(
-    page.locator(`a[href="/clases/${id}"], a[href="/ingresar"]`).filter({ hasText: 'Completa' }),
-  ).toHaveCount(0)
-  const full = page.getByText('Completa', { exact: true }).first()
-  await expect(full).toBeVisible()
-  await expect(full.locator('xpath=ancestor::a')).toHaveCount(0)
+  await page.goto(`/?clase=${id}#reservar`)
+  // Una clase llena no tiene camillas libres: no hay forma de llegar al paso 3
+  await expect(page.getByRole('link', { name: /^Elegir Camilla/ })).toHaveCount(0)
 })
 
-test('el personal ve «Ver» en vez de «Reservar» y entra al detalle de la clase', async ({ page }) => {
+test('el personal llega al paso final del asistente y ahí se le dirige al panel, sin botón de reservar', async ({
+  page,
+}) => {
   const desk = await createStaff('front_desk')
   const id = await createClass()
   await loginAs(page, desk.email, desk.password)
-  await page.goto('/')
-  const link = page.locator(`a[href="/clases/${id}"]`)
-  await expect(link).toContainText('Ver')
-  await expect(link).not.toContainText('Reservar')
+  await page.goto(`/?clase=${id}#reservar`)
+  await page
+    .getByRole('link', { name: /^Elegir Camilla/ })
+    .first()
+    .click()
+  await expect(page.getByRole('button', { name: 'Confirmar reserva' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Ir al panel' })).toBeVisible()
 })
 
 test.describe('celular', () => {
@@ -101,4 +149,55 @@ test.describe('celular', () => {
     await page.keyboard.press('Escape')
     await expect(page.getByRole('button', { name: 'Abrir menú' })).toBeFocused()
   })
+})
+
+test('si otra persona toma la camilla mientras confirmas, vuelves al paso de la camilla con un aviso', async ({
+  page,
+  browser,
+}) => {
+  const a = await createCustomer({ credits: 2, name: 'Cliente A' })
+  const b = await createCustomer({ credits: 2, name: 'Cliente B' })
+  const id = await createClass()
+  await loginAs(page, a.email, a.password)
+  await page.goto(`/?clase=${id}#reservar`)
+  await page
+    .getByRole('link', { name: /^Elegir Camilla/ })
+    .first()
+    .click()
+  await expect(page.getByRole('region', { name: 'Paso 3: confirmar' })).toBeVisible()
+  const stepThree = page.url()
+
+  // B se lleva la misma camilla (la primera libre) antes de que A confirme
+  const other = await (await browser.newContext()).newPage()
+  await loginAs(other, b.email, b.password)
+  await reserveClass(other, id)
+  await other.close()
+
+  await page.getByRole('button', { name: 'Confirmar reserva' }).click()
+  await expect(page.getByRole('region', { name: 'Paso 2: camilla' })).toBeVisible()
+  await expect(page.locator('p[role=alert]')).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe('/')
+
+  // Y el enlace del paso 3 con la camilla ya ocupada no deja confirmar: vuelve a elegir
+  await page.goto(stepThree)
+  await expect(page.getByRole('region', { name: 'Paso 2: camilla' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Confirmar reserva' })).toHaveCount(0)
+})
+
+test('el paso final no muestra la reserva de otra persona ni un id inventado', async ({ page, browser }) => {
+  const a = await createCustomer({ credits: 2, name: 'Cliente Ajena' })
+  const b = await createCustomer({ credits: 2, name: 'Cliente Dueña' })
+  const other = await (await browser.newContext()).newPage()
+  await loginAs(other, b.email, b.password)
+  await reserveClass(other, await createClass())
+  const bookingOfB = new URL(other.url()).searchParams.get('reservada')
+  expect(bookingOfB).toBeTruthy()
+  await other.close()
+
+  await loginAs(page, a.email, a.password)
+  for (const id of [bookingOfB, '00000000-0000-4000-8000-000000000000']) {
+    await page.goto(`/?reservada=${id}#reservar`)
+    await expect(page.getByRole('heading', { name: 'Tu reserva ya está confirmada' })).toHaveCount(0)
+    await expect(page.getByRole('region', { name: 'Paso 1: día y hora' })).toBeVisible()
+  }
 })

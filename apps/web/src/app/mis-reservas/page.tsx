@@ -83,7 +83,7 @@ export default async function MisReservas({
       {upcoming.length === 0 ? (
         <p className="mt-3 text-ink/60">
           No tienes clases reservadas.{' '}
-          <Link href="/clases" className="font-medium text-brand underline">
+          <Link href="/#reservar" className="font-medium text-brand underline">
             Ver clases
           </Link>
         </p>

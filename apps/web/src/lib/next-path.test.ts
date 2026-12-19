@@ -9,13 +9,20 @@ describe('safeNext', () => {
     expect(safeNext(`/clases/${ID.toUpperCase()}`)).toBe(`/clases/${ID.toUpperCase()}`)
   })
 
+  it('acepta la clase con la camilla ya elegida', () => {
+    expect(safeNext(`/clases/${ID}?camilla=${ID}`)).toBe(`/clases/${ID}?camilla=${ID}`)
+  })
+
   it.each([
     ['', 'vacío'],
     ['/', 'la portada'],
     ['/admin', 'el panel'],
     ['/mis-reservas', 'otra página propia'],
     [`/clases/${ID}/`, 'barra final'],
-    [`/clases/${ID}?x=1`, 'con query'],
+    [`/clases/${ID}?x=1`, 'con otra query'],
+    [`/clases/${ID}?camilla=x`, 'camilla que no es uuid'],
+    [`/clases/${ID}?camilla=${ID}&x=1`, 'query extra'],
+    [`/clases/${ID}?camilla=${ID}#a`, 'camilla con ancla'],
     [`/clases/${ID}#a`, 'con ancla'],
     [`/clases/${ID}\n`, 'salto de línea final'],
     [` /clases/${ID}`, 'espacio inicial'],

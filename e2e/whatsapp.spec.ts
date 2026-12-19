@@ -1,20 +1,14 @@
 import { expect, test } from '@playwright/test'
 import { createClass, createCustomer } from './db'
-import { loginAs } from './helpers'
+import { loginAs, reserveClass } from './helpers'
 
 test('al reservar aparece el botón de WhatsApp con el mensaje de confirmación ya escrito', async ({
   page,
 }) => {
   const customer = await createCustomer({ credits: 2, name: 'Valeria Quispe' })
   await loginAs(page, customer.email, customer.password)
-  await page.goto(`/clases/${await createClass()}`)
-  await page
-    .getByRole('button', { name: /Reservar Camilla/ })
-    .first()
-    .click()
-  await expect(page).toHaveURL(/\/mis-reservas\?ok=reserved&b=/)
+  await reserveClass(page, await createClass())
 
-  await expect(page.getByRole('heading', { name: 'Tu reserva ya está confirmada' })).toBeVisible()
   const link = page.getByRole('link', { name: 'Avisar al estudio por WhatsApp' })
   await expect(link).toBeVisible()
   const href = (await link.getAttribute('href')) ?? ''
@@ -29,6 +23,8 @@ test('al reservar aparece el botón de WhatsApp con el mensaje de confirmación 
 
   // La reserva vale aunque nunca se mande el WhatsApp
   await expect(page.getByText('Reformer E2E').first()).toBeVisible()
+  await page.getByRole('link', { name: 'Ver mis reservas' }).click()
+  await expect(page.getByText('Reformer E2E').first()).toBeVisible()
 })
 
 test('en «Próximas» cada reserva tiene su botón; sin reservas no hay ninguno', async ({ page }) => {
@@ -38,13 +34,8 @@ test('en «Próximas» cada reserva tiene su botón; sin reservas no hay ninguno
   // (el pie de página tiene su propio enlace de contacto: se mira solo el contenido principal)
   await expect(page.getByRole('main').getByRole('link', { name: /WhatsApp/ })).toHaveCount(0)
 
-  await page.goto(`/clases/${await createClass()}`)
-  await page
-    .getByRole('button', { name: /Reservar Camilla/ })
-    .first()
-    .click()
-  await expect(page).toHaveURL(/\/mis-reservas\?ok=reserved/)
-  await page.goto('/mis-reservas') // sin ?b=: ya no hay tarjeta, pero sí el botón de la reserva
+  await reserveClass(page, await createClass())
+  await page.goto('/mis-reservas') // sin ?b=: no hay tarjeta, pero sí el botón de la reserva
   await expect(page.getByRole('heading', { name: 'Tu reserva ya está confirmada' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Avisar por WhatsApp' })).toHaveCount(1)
 })
