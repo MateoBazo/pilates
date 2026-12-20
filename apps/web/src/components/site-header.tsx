@@ -1,4 +1,4 @@
-import { can, type Role } from '@pilates/domain'
+import type { Role } from '@pilates/domain'
 import Link from 'next/link'
 import { logoutAction } from '@/app/actions'
 import { Bolt } from './bolt'
@@ -21,11 +21,8 @@ const linkCls =
 export function SiteHeader({ name, role }: { name: string; role: Role | null }) {
   const account: [string, string][] = []
   if (role === 'customer') account.push(['Mis reservas', '/mis-reservas'])
+  // El equipo tiene su propio menú lateral en el panel: aquí basta un acceso.
   if (role && role !== 'customer') account.push(['Panel', '/admin'])
-  if (role && can(role, 'report:view')) account.push(['Reportes', '/admin/reportes'])
-  if (role && can(role, 'customer:manage')) account.push(['Clientes', '/admin/clientes'])
-  if (role && can(role, 'class:manage')) account.push(['Horarios', '/admin/horarios'])
-  if (role && can(role, 'payment:confirm')) account.push(['Cobros', '/admin/cobros'])
 
   const auth = role ? (
     <form action={logoutAction}>

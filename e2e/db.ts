@@ -128,3 +128,35 @@ export async function createFullClass(): Promise<string> {
   }
   return id
 }
+
+/**
+ * Clase con título propio y hora relativa a ahora (`startInMs` negativo = ya empezó), opcionalmente con una
+ * reserva confirmada de un cliente. Sirve para probar el panel: títulos únicos para encontrarla entre los datos.
+ */
+export async function createClassAt(opts: {
+  title: string
+  startInMs: number
+  minutes?: number
+  bookingFor?: string
+}): Promise<string> {
+  const url = process.env.DATABASE_URL
+  if (!url?.includes('localhost'))
+    throw new Error('Los E2E solo corren contra la base local (DATABASE_URL con localhost)')
+  const sql = connect(url, 1)
+  const id = crypto.randomUUID()
+  const start = new Date(Date.now() + opts.startInMs)
+  try {
+    await sql.begin(async (tx) => {
+      await tx`insert into class_session (id, title, class_type_id, starts_at, ends_at)
+               values (${id}, ${opts.title}, 'reformer', ${start}, ${new Date(start.getTime() + (opts.minutes ?? 50) * 60_000)})`
+      if (opts.bookingFor) {
+        await tx`insert into booking (id, session_id, resource_id, customer_id, status)
+                 select ${crypto.randomUUID()}, ${id}, (select id from resource order by position limit 1), customer.id, 'confirmed'
+                 from customer where email = ${opts.bookingFor}`
+      }
+    })
+  } finally {
+    await sql.end()
+  }
+  return id
+}
