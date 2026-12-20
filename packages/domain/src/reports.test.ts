@@ -1,6 +1,6 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { formatPercent, type SessionStat, summarizeSessions } from './reports'
+import { change, formatPercent, pointsChange, type SessionStat, summarizeSessions } from './reports'
 
 const s = (over: Partial<SessionStat> = {}): SessionStat => ({
   status: 'scheduled',
@@ -98,4 +98,39 @@ describe('formatPercent', () => {
     [0.734, '73 %'],
     [0.735, '74 %'],
   ])('%s → %s', (f, out) => expect(formatPercent(f)).toBe(out))
+})
+
+describe('change', () => {
+  it('compara contra el período anterior', () => {
+    expect(change(150, 100)).toMatchObject({ diff: 50, pct: 0.5, direction: 'up' })
+    expect(change(50, 100)).toMatchObject({ diff: -50, pct: -0.5, direction: 'down' })
+    expect(change(100, 100)).toMatchObject({ diff: 0, pct: 0, direction: 'flat' })
+  })
+  it('sin base de comparación no inventa un porcentaje', () => {
+    expect(change(5, 0)).toMatchObject({ diff: 5, pct: null, direction: 'up' })
+    expect(change(0, 0)).toMatchObject({ pct: null, direction: 'flat' })
+  })
+  it('propiedad: la diferencia es actual − anterior y la dirección sigue su signo', () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 1e6 }), fc.integer({ min: 0, max: 1e6 }), (a, b) => {
+        const c = change(a, b)
+        expect(c.diff).toBe(a - b)
+        expect(c.direction).toBe(a > b ? 'up' : a < b ? 'down' : 'flat')
+        expect(c.pct === null).toBe(b === 0)
+      }),
+    )
+  })
+  it('rechaza valores no finitos', () => {
+    expect(() => change(Number.NaN, 1)).toThrow()
+    expect(() => change(1, Number.POSITIVE_INFINITY)).toThrow()
+  })
+})
+
+describe('pointsChange', () => {
+  it('da puntos porcentuales o null si falta un dato', () => {
+    expect(pointsChange(0.75, 0.5)).toBe(25)
+    expect(pointsChange(0.4, 0.5)).toBe(-10)
+    expect(pointsChange(null, 0.5)).toBeNull()
+    expect(pointsChange(0.5, null)).toBeNull()
+  })
 })

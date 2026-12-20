@@ -3,7 +3,7 @@
 import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
 
-const AUTH_ROUTES = ['/ingresar', '/registro', '/verificar', '/recuperar']
+const AUTH_ROUTES = ['/ingresar', '/registro', '/verificar', '/recuperar', '/admin']
 
 /** La página principal y las de acceso ocupan todo el ancho (sus secciones traen su propio fondo); el resto va centrado. */
 export function MainShell({ children }: { children: ReactNode }) {

@@ -56,3 +56,31 @@ export function summarizeSessions(stats: readonly SessionStat[]): SessionsSummar
 export function formatPercent(fraction: number | null): string {
   return fraction === null ? '—' : `${Math.round(fraction * 100)} %`
 }
+
+/** Cambio entre un período y el anterior. `pct` es `null` cuando no hay base para comparar (anterior = 0). */
+export interface Change {
+  readonly current: number
+  readonly previous: number
+  /** Diferencia absoluta (actual − anterior). */
+  readonly diff: number
+  /** Variación relativa (0.25 = +25 %), o `null` si el anterior era 0: nunca se inventa un porcentaje. */
+  readonly pct: number | null
+  readonly direction: 'up' | 'down' | 'flat'
+}
+
+export function change(current: number, previous: number): Change {
+  if (!Number.isFinite(current) || !Number.isFinite(previous)) throw new Error('change: valores no finitos')
+  const diff = current - previous
+  return {
+    current,
+    previous,
+    diff,
+    pct: previous === 0 ? null : diff / previous,
+    direction: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat',
+  }
+}
+
+/** Cambio de una fracción (ocupación, asistencia) en puntos porcentuales; `null` si falta alguna. */
+export function pointsChange(current: number | null, previous: number | null): number | null {
+  return current === null || previous === null ? null : Math.round((current - previous) * 100)
+}
